@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>PW3: Suis Dua Hala (2 Lampu Batten) — WebAR</title>
+<style>
+  :root {
+    --bg: rgba(12, 17, 27, 0.88);
+    --border: rgba(255, 255, 255, 0.16);
+    --text: #eef2f7;
+    --muted: #9aa8bc;
+    --accent: #38bdf8;
+    --accent-glow: rgba(56, 189, 248, 0.28);
+    --warn: #f59e0b;
+    --ok: #22c55e;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bot: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #0b0f17; color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    touch-action: manipulation; user-select: none;
+  }
+  #ar-container { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+  #ar-container canvas { display: block; width: 100%; height: 100%; }
+
+  #splash {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center; padding: 18px;
+    background: radial-gradient(circle at 50% 25%, #182338 0%, #090d14 78%);
+  }
+  #splash.hidden { display: none; }
+  .splash-card {
+    width: 100%; max-width: 395px; padding: 20px 18px; border-radius: 18px;
+    background: rgba(16, 22, 34, 0.94); border: 1px solid var(--border);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); text-align: center;
+  }
+  .splash-badge {
+    display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: var(--accent-glow); border: 1px solid var(--accent); color: #bae6fd; margin-bottom: 10px;
+  }
+  .splash-thumb {
+    width: 215px; height: 126px; object-fit: contain; margin: 4px auto 12px;
+    border-radius: 10px; background: #fff; padding: 5px; border: 2px solid var(--accent);
+    display: block;
+  }
+  .splash-card h1 { font-size: 17px; margin: 0 0 6px; line-height: 1.25; }
+  .splash-card p { font-size: 12.4px; color: var(--muted); margin: 0 0 15px; line-height: 1.45; }
+  .btn-primary {
+    width: 100%; padding: 13px 16px; border-radius: 12px; border: none;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff;
+    font-size: 14.5px; font-weight: 700; cursor: pointer; margin-bottom: 9px;
+  }
+  .btn-secondary {
+    width: 100%; padding: 10px 14px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border);
+    color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  #hud.hidden { display: none; }
+  .topbar {
+    position: absolute; top: calc(8px + var(--safe-top)); left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: auto;
+  }
+  .brand-pill {
+    display: flex; align-items: center; gap: 7px; min-width: 0;
+    padding: 6px 11px; border-radius: 999px; background: var(--bg);
+    border: 1px solid var(--border); backdrop-filter: blur(12px);
+  }
+  .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); flex-shrink: 0; }
+  .status-dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .brand-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+  .top-actions { display: flex; gap: 5px; flex-shrink: 0; }
+  .icon-btn {
+    padding: 6px 10px; border-radius: 999px; background: var(--bg);
+    border: 1px solid var(--border); color: var(--text); font-size: 10.8px; font-weight: 650;
+    backdrop-filter: blur(12px); cursor: pointer;
+  }
+  .icon-btn.active { background: var(--accent-glow); border-color: var(--accent); color: #fff; }
+
+  #info-card {
+    position: absolute; top: calc(48px + var(--safe-top)); left: 10px; right: 10px;
+    max-width: 390px; margin: 0 auto; padding: 11px 13px; border-radius: 14px;
+    background: rgba(13, 18, 30, 0.93); border: 1px solid rgba(56, 189, 248, 0.52);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); backdrop-filter: blur(14px);
+    pointer-events: auto; display: none;
+  }
+  #info-card.open { display: block; }
+  .info-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+  .info-name { font-size: 13.8px; font-weight: 750; color: #fff; }
+  .info-rating { font-size: 11px; font-weight: 700; color: #7dd3fc; margin-top: 2px; }
+  .info-close {
+    width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 14px; line-height: 1; cursor: pointer; flex-shrink: 0;
+  }
+  .info-func { font-size: 11.8px; color: #e2e8f0; line-height: 1.4; margin-bottom: 7px; }
+  .info-spec {
+    font-size: 11px; color: #bae6fd; background: rgba(56, 189, 248, 0.14);
+    border-left: 3px solid var(--accent); padding: 5px 8px; border-radius: 6px; line-height: 1.35;
+  }
+
+  .bottom-stack {
+    position: absolute; left: 8px; right: 8px; bottom: calc(8px + var(--safe-bot));
+    max-width: 495px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px;
+    pointer-events: auto;
+  }
+  .panel {
+    padding: 9px 11px; border-radius: 13px; background: var(--bg);
+    border: 1px solid var(--border); backdrop-filter: blur(12px); display: none;
+  }
+  .panel.open { display: block; }
+  .panel-tag { font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+  .panel-title { font-size: 13px; font-weight: 750; margin: 2px 0 3px; }
+  .panel-desc { font-size: 11.3px; color: #cbd5e1; line-height: 1.36; margin-bottom: 7px; }
+
+  .row-btns { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  .sub-btn {
+    flex: 1; min-width: 72px; padding: 7px 6px; border-radius: 9px;
+    background: rgba(255, 255, 255, 0.07); border: 1px solid var(--border);
+    color: var(--text); font-size: 10.8px; font-weight: 650; cursor: pointer; text-align: center;
+  }
+  .sub-btn.active { background: var(--accent-glow); border-color: var(--accent); color: #fff; }
+  .sub-btn.on { background: rgba(34, 197, 94, 0.24); border-color: var(--ok); color: #bbf7d0; }
+
+  .live-badge {
+    margin-top: 6px; padding: 5px 8px; border-radius: 8px; font-size: 11px; font-weight: 650;
+    background: rgba(255, 255, 255, 0.06); border-left: 3px solid var(--warn); color: #fde68a;
+  }
+  .live-badge.lit { background: rgba(34, 197, 94, 0.16); border-left-color: var(--ok); color: #dcfce7; }
+
+  .test-result {
+    margin-top: 7px; padding: 6px 8px; border-radius: 8px;
+    background: rgba(34, 197, 94, 0.14); border-left: 3px solid var(--ok);
+    font-size: 11.2px; color: #dcfce7; line-height: 1.35;
+  }
+
+  .dock {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+    padding: 6px; border-radius: 14px; background: var(--bg);
+    border: 1px solid var(--border); backdrop-filter: blur(14px);
+  }
+  .dock-btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; padding: 7px 2px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid transparent;
+    color: var(--text); font-size: 9.5px; font-weight: 650; cursor: pointer; text-align: center; line-height: 1.15;
+  }
+  .dock-btn span.ico { font-size: 13px; line-height: 1; }
+  .dock-btn.active { background: var(--accent-glow); border-color: var(--accent); color: #fff; }
+
+  body.headless #splash { display: none !important; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="ar-container"></div>
+
+<div id="splash">
+  <div class="splash-card">
+    <span class="splash-badge">DEE10112 • AMALI 3 (PW3)</span>
+    <img class="splash-thumb" src="./target_preview.png" alt="Rajah Susun Atur PW3" onerror="this.style.display='none'">
+    <h1>Suis Dua Hala (2 Lampu Batten)</h1>
+    <p>Halakan kamera ke <strong>Rajah Susun Atur Seksyen 5.0</strong> PW3 untuk melihat terminal dalaman <code>C, L1, L2</code> secara X-Ray, kabel MS IEC 60364 berasingan, dan simulasi suis 2-hala sebenar.</p>
+    <button id="btn-start-ar" class="btn-primary">Mula Imbas AR (Kamera)</button>
+    <button id="btn-start-preview" class="btn-secondary">Pratonton 3D (Tanpa Kamera)</button>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="topbar">
+    <div class="brand-pill">
+      <span id="status-dot" class="status-dot"></span>
+      <span class="brand-title">PW3: Suis Dua Hala (S1 &amp; S2)</span>
+    </div>
+    <div class="top-actions">
+      <button id="btn-dims-top" class="icon-btn">Ukuran</button>
+      <button id="btn-reset" class="icon-btn">Reset</button>
+    </div>
+  </div>
+
+  <div id="info-card">
+    <div class="info-head">
+      <div>
+        <div id="info-name" class="info-name">Komponen</div>
+        <div id="info-rating" class="info-rating">Kadaran</div>
+      </div>
+      <button id="info-close" class="info-close" aria-label="Tutup">&times;</button>
+    </div>
+    <div id="info-func" class="info-func"></div>
+    <div id="info-spec" class="info-spec"></div>
+  </div>
+
+  <div class="bottom-stack">
+    <!-- Mod 1: Susun Atur Konduit & Ukuran (Task 5.0) -->
+    <div id="panel-layout" class="panel">
+      <div class="panel-tag">MOD 1 • SUSUN ATUR KONDUIT &amp; UKURAN (TASK 5.0)</div>
+      <div class="panel-title">Konduit PVC 20mm, Kotak 3-Hala (10cm) &amp; Ofset 45°</div>
+      <div class="panel-desc">Dua kotak 3-hala berjarak 10cm, lenturan 90° Aras Siling ke Lampu 1 &amp; 2, serta ofset 45° (21cm) ke Suis Dua Hala S1 &amp; S2.</div>
+      <div class="row-btns">
+        <button id="btn-toggle-dims" class="sub-btn active">Papar Label Ukuran 3D</button>
+      </div>
+    </div>
+
+    <!-- Mod 2: Laluan Pendawaian & X-Ray Terminal (Task 8.0) -->
+    <div id="panel-wiring" class="panel">
+      <div id="wire-tag" class="panel-tag">MOD 2 • LALUAN PENDAWAIAN &amp; X-RAY TERMINAL (TASK 8.0)</div>
+      <div id="wire-title" class="panel-title">Langkah 1: Bekalan Hidup ke S1 (C)</div>
+      <div id="wire-desc" class="panel-desc"></div>
+      <div class="row-btns">
+        <button id="btn-w-prev" class="sub-btn">&#9664; Sebelum</button>
+        <button id="btn-w-next" class="sub-btn">Seterusnya &#9654;</button>
+      </div>
+    </div>
+
+    <!-- Mod 3: Simulasi Suis 2-Hala Sebenar -->
+    <div id="panel-live" class="panel">
+      <div class="panel-tag">MOD 3 • SIMULASI SUIS 2-HALA SEBENAR (LIVE)</div>
+      <div class="panel-title">Kawal Kedua-dua Lampu Batten dari S1 atau S2</div>
+      <div class="row-btns">
+        <button id="btn-s1" class="sub-btn">Tekan Suis S1 (C-L1)</button>
+        <button id="btn-s2" class="sub-btn">Tekan Suis S2 (C-L1)</button>
+      </div>
+      <div id="live-badge" class="live-badge lit"></div>
+    </div>
+
+    <!-- Mod 4: Ujian Pemasangan Elektrik (Task 9.0) -->
+    <div id="panel-test" class="panel">
+      <div class="panel-tag">MOD 4 • UJIAN PEMASANGAN ELEKTRIK (TASK 9.0)</div>
+      <div class="panel-title">Multimeter &amp; Penguji Penebatan (Peraturan Elektrik 1994)</div>
+      <div class="row-btns">
+        <button id="btn-t-cont" class="sub-btn active">1. Keterusan</button>
+        <button id="btn-t-pol" class="sub-btn">2. Kekutuban</button>
+        <button id="btn-t-ins" class="sub-btn">3. Penebatan</button>
+      </div>
+      <div id="test-result" class="test-result"></div>
+    </div>
+
+    <div class="dock">
+      <button id="btn-m-layout" class="dock-btn active"><span class="ico">&#9635;</span><span>Ukuran 5.0</span></button>
+      <button id="btn-m-wiring" class="dock-btn"><span class="ico">&#9889;</span><span>Litar 8.0</span></button>
+      <button id="btn-xray" class="dock-btn"><span class="ico">&#128065;</span><span>X-Ray Konduit &amp; Aksesori</span></button>
+      <button id="btn-m-live" class="dock-btn"><span class="ico">&#9728;</span><span>Suis 2-Hala</span></button>
+      <button id="btn-m-test" class="dock-btn"><span class="ico">&#10004;</span><span>Ujian 9.0</span></button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { MindARThree } from 'mindar-image-three';
+
+/* =====================================================================================
+   1. HELPERS & PROCEDURAL PBR TEXTURES
+   ===================================================================================== */
+const Q = new URLSearchParams(location.search);
+const PREVIEW_MODE = Q.has('preview');
+const HEADLESS = Q.has('headless');
+if (HEADLESS) document.body.classList.add('headless');
+
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp255 = v => (v < 0 ? 0 : v > 255 ? 255 : v);
+const lerp = (a, b, u) => a + (b - a) * u;
+
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const PERM = new Uint8Array(512);
+{ const r = rng(303); const p = [...Array(256).keys()].sort(() => r() - 0.5); for (let i = 0; i < 512; i++) PERM[i] = p[i & 255]; }
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const h = (i, j) => PERM[(PERM[(xi + i) & 255] + yi + j) & 255] / 255;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v;
+}
+function fbm(x, y, o = 3) {
+  let s = 0, a = 0.5, f = 1;
+  for (let i = 0; i < o; i++) { s += a * vnoise(x * f, y * f); f *= 2; a *= 0.5; }
+  return s;
+}
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function tex(c, srgb = true, rep = false) {
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function noiseTex(S, T, fn) {
+  const C = canvas(S, S), cx = C.getContext('2d'), ci = cx.createImageData(S, S);
+  const Rg = canvas(S, S), rx = Rg.getContext('2d'), ri = rx.createImageData(S, S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const [r, g, b, ro] = fn(i / S * T, j / S * T);
+    const k = (j * S + i) * 4;
+    ci.data[k] = clamp255(r); ci.data[k + 1] = clamp255(g); ci.data[k + 2] = clamp255(b); ci.data[k + 3] = 255;
+    ri.data[k] = ri.data[k + 1] = ri.data[k + 2] = clamp255(ro * 255); ri.data[k + 3] = 255;
+  }
+  cx.putImageData(ci, 0, 0); rx.putImageData(ri, 0, 0);
+  return { map: tex(C, true, true), rough: tex(Rg, false, true) };
+}
+function earthStripeTex() {
+  const c = canvas(128, 128), x = c.getContext('2d');
+  x.fillStyle = '#1b8a3a'; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = '#f2cc19';
+  for (let i = -128; i < 256; i += 32) {
+    x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 16, 0); x.lineTo(i + 144, 128); x.lineTo(i + 128, 128); x.closePath(); x.fill();
+  }
+  return tex(c, true, true);
+}
+function miniTagTex(lbl, bg = '#0f172a', fg = '#f8fafc') {
+  const c = canvas(96, 48), x = c.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, 96, 48);
+  x.strokeStyle = '#64748b'; x.lineWidth = 3; x.strokeRect(2, 2, 92, 44);
+  x.fillStyle = fg; x.font = 'bold 26px system-ui,sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(lbl, 48, 25);
+  return tex(c, true, false);
+}
+function makeBadgeSprite(text, bg = 'rgba(15,23,42,0.92)', fg = '#38bdf8', scaleW = 0.13) {
+  const c = canvas(256, 72), x = c.getContext('2d');
+  x.fillStyle = bg; x.beginPath(); x.roundRect(4, 4, 248, 64, 16); x.fill();
+  x.strokeStyle = fg; x.lineWidth = 4; x.stroke();
+  x.fillStyle = '#ffffff'; x.font = 'bold 25px system-ui,sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, 128, 37);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(c), transparent: true, depthTest: false }));
+  sp.scale.set(scaleW, scaleW * 0.28, 1);
+  sp.renderOrder = 20;
+  return sp;
+}
+function dbFaceTex() {
+  const c = canvas(512, 224), x = c.getContext('2d');
+  x.fillStyle = '#e2e8f0'; x.fillRect(0, 0, 512, 224);
+  x.fillStyle = '#1e293b'; x.fillRect(14, 14, 484, 34);
+  x.fillStyle = '#fff'; x.font = 'bold 18px system-ui,sans-serif'; x.textAlign = 'center';
+  x.fillText('DB 12-HALA  •  MS IEC 60364', 256, 37);
+  const items = [
+    ['MAIN 63A', '#b91c1c', 48], ['100mA', '#0f172a', 120], ['6A LMP', '#1d4ed8', 184],
+    ['6A', '#1d4ed8', 238], ['30mA', '#0369a1', 302], ['20A', '#1d4ed8', 366], ['20A', '#1d4ed8', 416], ['32A', '#1d4ed8', 466]
+  ];
+  for (const [lbl, col, cx] of items) {
+    x.fillStyle = '#fff'; x.fillRect(cx - 22, 62, 44, 92);
+    x.strokeStyle = '#64748b'; x.lineWidth = 2; x.strokeRect(cx - 22, 62, 44, 92);
+    x.fillStyle = col; x.fillRect(cx - 18, 66, 36, 20);
+    x.fillStyle = '#0f172a'; x.font = 'bold 11px system-ui,sans-serif'; x.fillText(lbl, cx, 118);
+  }
+  x.fillStyle = '#2563eb'; x.fillRect(72, 174, 110, 24);
+  x.fillStyle = '#0284c7'; x.fillRect(202, 174, 110, 24);
+  x.fillStyle = '#15803d'; x.fillRect(332, 174, 110, 24);
+  x.fillStyle = '#fff'; x.font = 'bold 14px system-ui,sans-serif';
+  x.fillText('N1', 127, 191); x.fillText('N2', 257, 191); x.fillText('BUMI G', 387, 191);
+  return tex(c, true, false);
+}
+
+const T_PVC = noiseTex(256, 2.0, (x, y) => { const n = fbm(x * 14, y * 14); return [242 - 12 * n, 245 - 12 * n, 249 - 10 * n, 0.34 + 0.08 * n]; });
+const T_EARTH = earthStripeTex();
+
+const std = o => new THREE.MeshStandardMaterial(o);
+const M = {
+  pvc: std({ map: T_PVC.map, roughnessMap: T_PVC.rough, roughness: 0.36, metalness: 0.02 }),
+  pvcCollar: std({ color: 0xcbd5e1, roughness: 0.42, metalness: 0.05 }),
+  dbShell: std({ color: 0xe2e8f0, roughness: 0.44, metalness: 0.25 }),
+  darkBox: std({ color: 0x1e293b, roughness: 0.55, metalness: 0.15 }),
+  brass: std({ color: 0xeab308, metalness: 0.92, roughness: 0.22 }),
+  copperContact: std({ color: 0xf97316, metalness: 0.90, roughness: 0.22, emissive: 0x7c2d12, emissiveIntensity: 0.25 }),
+  wireLiveFeed: std({ color: 0x854d0e, roughness: 0.34 }),    // Brown (Live Feed & Switch Wire)
+  wireStrapper1: std({ color: 0xb45309, roughness: 0.34 }),   // Warm Amber-Brown (Strapper L1-L1)
+  wireStrapper2: std({ color: 0x5c2d0c, roughness: 0.34 }),   // Deep Brown (Strapper L2-L2)
+  wireNeutral: std({ color: 0x2563eb, roughness: 0.34 }),     // MS IEC 60364 Blue (Neutral)
+  wireEarth: std({ map: T_EARTH, roughness: 0.38 }),          // Green / Yellow (Earth)
+  lampTube: std({ color: 0xf8fafc, emissive: 0xffe8a3, emissiveIntensity: 0.0, roughness: 0.18 }),
+  rocker: std({ color: 0xf1f5f9, roughness: 0.32 }),
+  testerYellow: std({ color: 0xf59e0b, roughness: 0.45 }),
+};
+
+/* =====================================================================================
+   2. X-RAY HOUSING & SPACED PARALLEL CABLE ENGINE
+   ===================================================================================== */
+const CONTENT = new THREE.Group();
+const XRAY_SHELLS = [];
+const PART_MAP = new Map();
+const FLOWS = [];
+
+function tagPart(obj, partId) {
+  obj.traverse(ch => {
+    ch.userData.partId = partId;
+    if (ch.isMesh) {
+      if (!PART_MAP.has(partId)) PART_MAP.set(partId, []);
+      PART_MAP.get(partId).push(ch);
+      if (!ch.userData.baseEmissive && ch.material && ch.material.emissive) {
+        ch.userData.baseEmissive = ch.material.emissive.clone();
+        ch.userData.baseEmissiveIntensity = ch.material.emissiveIntensity || 0;
+      }
+    }
+  });
+  return obj;
+}
+
+function markXray(mesh) {
+  mesh.material = mesh.material.clone();
+  XRAY_SHELLS.push({
+    mesh,
+    mat: mesh.material,
+    opacity: mesh.material.opacity,
+    transparent: mesh.material.transparent,
+    depthWrite: mesh.material.depthWrite,
+  });
+  return mesh;
+}
+
+function makeWire(pts, r, mat, parent, segs = 32) {
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.12);
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, segs, r, 8, false), mat);
+  m.castShadow = false; m.receiveShadow = true;
+  if (parent) parent.add(m);
+  return { mesh: m, curve };
+}
+
+// Offset points smoothly perpendicular to horizontal path so parallel cables stay 4mm-6mm apart
+function offsetPath(pts, dx, dy, dz) {
+  return pts.map(p => V3(p.x + dx, p.y + dy, p.z + dz));
+}
+
+class FlowPulse {
+  constructor(id, pts, colorHex, speed = 0.45, count = 5, radius = 0.0046) {
+    this.id = id;
+    this.curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.12);
+    this.speed = speed;
+    this.group = new THREE.Group();
+    this.group.visible = false;
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const geo = new THREE.SphereGeometry(radius, 10, 8);
+    this.beads = Array.from({ length: count }, (_, i) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(this.curve.getPointAt(i / count));
+      this.group.add(m);
+      return { mesh: m, phase: i / count };
+    });
+    CONTENT.add(this.group);
+  }
+  update(t, active) {
+    this.group.visible = active;
+    if (!active) return;
+    for (const b of this.beads) b.mesh.position.copy(this.curve.getPointAt((b.phase + t * this.speed) % 1));
+  }
+}
+
+/* =====================================================================================
+   3. TAP-TO-INSPECT HOTSPOTS (BAHASA MELAYU + MS IEC 60364)
+   ===================================================================================== */
+const HOTSPOTS = {
+  db_box: {
+    name: 'Papan Agihan (DB 12-Hala)',
+    rating: 'Main Switch 63A • RCCB 100mA • MCB 6A (Litar Lampu)',
+    func: 'Membekalkan voltan 230V AC melalui MCB 6A (Fasa Coklat), Bar Neutral N1 (Biru), dan Bar Bumi G (Hijau/Kuning).',
+    spec: 'MS IEC 60364: Hanya pengalir Hidup (Coklat) disambung ke Suis S1; Neutral (Biru) terus ke Lampu 1 & 2.'
+  },
+  conduit_box: {
+    name: 'Konduit PVC 20mm & Kotak 3-Hala (Jarak 10cm)',
+    rating: 'Paip PVC 20mm • Ofset 45° (21cm) • Lenturan 90° Aras Siling',
+    func: 'Melindungi susunan kabel hidup, dua kabel strappers (L1/L2), neutral, dan bumi secara berasingan.',
+    spec: 'Tip X-Ray: Aktifkan "X-Ray Konduit & Aksesori" untuk melihat setiap kabel terasing 4–6mm tanpa bertindih.'
+  },
+  switch_s1: {
+    name: 'S1: Suis Dua Hala (Terminal C, L1, L2)',
+    rating: '10A 250V AC • Suis 2-Hala (SPDT)',
+    func: 'Terminal C (Common) menerima bekalan Hidup (Coklat) dari MCB 6A, lalu mengalihkan sambungan secara mekanikal antara L1 atau L2.',
+    spec: 'Sambungan Wajib: C <- Hidup DB; L1 -> L1 (S2); L2 -> L2 (S2).'
+  },
+  switch_s2: {
+    name: 'S2: Suis Dua Hala (Terminal C, L1, L2)',
+    rating: '10A 250V AC • Suis 2-Hala (SPDT)',
+    func: 'Menerima dua tali strappers (L1, L2) dari S1 dan menyambungkan laluan aktif ke terminal C (Common) menuju Lampu 1 & 2.',
+    spec: 'Logik 2-Hala: Kedua-dua lampu menyala apabila S1 dan S2 berada pada laluan strapper yang sama (L1-L1 atau L2-L2).'
+  },
+  lamp_1: {
+    name: 'Lampu Batten 1 (Terminal L, N, E)',
+    rating: '230V AC • Sambungan Selari (Looping)',
+    func: 'Menerima kabel suiz (L) dari S2 terminal C dan Neutral (N) dari DB N1, kemudian disambung selari (looping) ke Lampu Batten 2.',
+    spec: 'Dalam Mod X-Ray: Perhatikan blok terminal L, N, E di dalam tapak lampu.'
+  },
+  lamp_2: {
+    name: 'Lampu Batten 2 (Terminal L, N, E)',
+    rating: '230V AC • Sambungan Selari (Looping)',
+    func: 'Disambung secara selari dari Lampu Batten 1 supaya kedua-dua lampu menyala atau padam serentak dengan kecerahan penuh.',
+    spec: 'MS IEC 60364: Jangan sambung dua lampu secara bersiri — sentiasa looping L-L, N-N, E-E secara selari.'
+  }
+};
+
+/* =====================================================================================
+   4. BUILD PW3 3D HARDWARE OVER PAGE 3 LAYOUT DIAGRAM (ALL Y >= 0)
+   ===================================================================================== */
+let lamp1TubeMat, lamp2TubeMat, lamp1Light, lamp2Light;
+let rockerArm1, rockerArm2, rockerCap1, rockerCap2;
+let dimGroup, testerGroup, testerLcdMat, probeRed, probeBlack;
+
+function make3WayBox(pos) {
+  const g = new THREE.Group();
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.026, 20), M.pvc);
+  cup.position.y = 0.013; cup.castShadow = true;
+  const lid = markXray(new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.029, 0.006, 20), M.pvc));
+  lid.position.y = 0.028;
+  for (const [dx, dz, ry] of [[0, -0.031, 0], [0, 0.031, 0], [0.031, 0, Math.PI / 2], [-0.031, 0, Math.PI / 2]]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 12), M.pvcCollar);
+    col.rotation.x = Math.PI / 2; if (ry) col.rotation.z = ry;
+    col.position.set(dx, 0.018, dz);
+    g.add(col);
+  }
+  g.position.copy(pos);
+  g.add(cup, lid);
+  tagPart(g, 'conduit_box');
+  return g;
+}
+
+// Build 2-Way Switch with FULL X-Ray Housing + Internal Brass Terminals (C, L1, L2, E) + Moving Rocker Contact Bar
+function makeTwoWaySwitch(pos, partId) {
+  const g = new THREE.Group();
+  g.position.copy(pos);
+
+  // Back mounting tray (opaque dark base)
+  const backTray = new THREE.Mesh(new RoundedBoxGeometry(0.095, 0.010, 0.095, 2, 0.002), M.darkBox);
+  backTray.position.y = 0.005;
+  g.add(backTray);
+
+  // Internal Brass Terminal Blocks: C (top/left), L1 (bottom-left), L2 (bottom-right), E (corner)
+  const termSpecs = [
+    ['C', -0.022, -0.018, '#b91c1c'],
+    ['L1', -0.022, 0.020, '#b45309'],
+    ['L2', 0.022, 0.020, '#78350f'],
+    ['E', 0.024, -0.022, '#15803d'],
+  ];
+  for (const [lbl, tx, tz, bg] of termSpecs) {
+    const blk = new THREE.Mesh(new RoundedBoxGeometry(0.020, 0.014, 0.018, 1, 0.001), M.brass);
+    blk.position.set(tx, 0.017, tz);
+    const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.006, 10), M.brass);
+    sc.position.set(tx, 0.026, tz);
+    const lblPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.011), new THREE.MeshBasicMaterial({ map: miniTagTex(lbl, bg) }));
+    lblPlane.rotation.x = -Math.PI / 2;
+    lblPlane.position.set(tx, 0.025, tz - 0.013);
+    g.add(blk, sc, lblPlane);
+  }
+
+  // Animated physical copper contact bar bridging C <-> L1 or C <-> L2!
+  const armPivot = new THREE.Group();
+  armPivot.position.set(-0.022, 0.022, -0.014);
+  const armBar = new THREE.Mesh(new RoundedBoxGeometry(0.008, 0.005, 0.044, 1, 0.001), M.copperContact);
+  armBar.position.set(0, 0, 0.020);
+  armPivot.add(armBar);
+  g.add(armPivot);
+
+  // Outer X-Ray Switch Cover & Rocker Cap
+  const shell = markXray(new THREE.Mesh(new RoundedBoxGeometry(0.095, 0.028, 0.095, 2, 0.003), M.pvc));
+  shell.position.y = 0.024;
+  const rocker = markXray(new THREE.Mesh(new RoundedBoxGeometry(0.024, 0.011, 0.040, 2, 0.002), M.rocker));
+  rocker.position.set(0, 0.041, 0);
+  g.add(shell, rocker);
+
+  tagPart(g, partId);
+  return { group: g, armPivot, rocker };
+}
+
+// Build Batten Lamp with FULL X-Ray Housing + Internal Terminal Block (L, N, E)
+function makeBattenLamp(pos, partId) {
+  const g = new THREE.Group();
+  g.position.copy(pos);
+
+  // Support riser & backplate resting at Y >= 0
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.046, 14), M.pvcCollar);
+  post.position.y = 0.023;
+  const innerTray = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.010, 0.048, 2, 0.002), M.darkBox);
+  innerTray.position.y = 0.048;
+  g.add(post, innerTray);
+
+  // Internal Terminal Block clearly labeled L, N, E
+  const terms = [
+    ['L', -0.042, '#854d0e'],
+    ['N', 0.0, '#1d4ed8'],
+    ['E', 0.042, '#15803d'],
+  ];
+  for (const [lbl, tx, bg] of terms) {
+    const blk = new THREE.Mesh(new RoundedBoxGeometry(0.020, 0.012, 0.016, 1, 0.001), M.brass);
+    blk.position.set(tx, 0.058, 0.012);
+    const lblPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.011), new THREE.MeshBasicMaterial({ map: miniTagTex(lbl, bg) }));
+    lblPlane.rotation.x = -Math.PI / 2;
+    lblPlane.position.set(tx, 0.065, 0.012);
+    g.add(blk, lblPlane);
+  }
+
+  // Outer X-Ray Batten Housing
+  const housing = markXray(new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.026, 0.052, 2, 0.003), M.pvc));
+  housing.position.y = 0.060;
+  g.add(housing);
+
+  // Glowing Fluorescent/LED Tube on top
+  const tubeMat = M.lampTube.clone();
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.145, 16), tubeMat);
+  tube.rotation.z = Math.PI / 2;
+  tube.position.y = 0.080;
+  const light = new THREE.PointLight(0xffe08a, 0, 0.58);
+  light.position.set(0, 0.125, 0);
+  g.add(tube, light);
+
+  tagPart(g, partId);
+  return { group: g, tubeMat, light };
+}
+
+{
+  // 1. DB 12-Way on the RIGHT (matched to Page 3 Section 5.0: x = 0.305, z = 0.065)
+  const dbGrp = new THREE.Group();
+  const dbBody = new THREE.Mesh(new RoundedBoxGeometry(0.27, 0.048, 0.14, 2, 0.004), M.dbShell);
+  dbBody.position.set(0.305, 0.024, 0.065); dbBody.receiveShadow = true;
+  const dbFace = new THREE.Mesh(new THREE.PlaneGeometry(0.255, 0.12), new THREE.MeshBasicMaterial({ map: dbFaceTex() }));
+  dbFace.rotation.x = -Math.PI / 2; dbFace.position.set(0.305, 0.049, 0.065);
+  dbGrp.add(dbBody, dbFace);
+  tagPart(dbGrp, 'db_box');
+  CONTENT.add(dbGrp);
+
+  // 2. Two 3-Way Junction Boxes spaced 10cm apart
+  const box1 = make3WayBox(V3(-0.11, 0, -0.09));
+  const box2 = make3WayBox(V3(0.10, 0, -0.09));
+  CONTENT.add(box1, box2);
+
+  // 3. Batten Lamps 1 & 2 (Top-Left & Top-Center)
+  const l1 = makeBattenLamp(V3(-0.11, 0, -0.27), 'lamp_1');
+  const l2 = makeBattenLamp(V3(0.10, 0, -0.27), 'lamp_2');
+  lamp1TubeMat = l1.tubeMat; lamp1Light = l1.light;
+  lamp2TubeMat = l2.tubeMat; lamp2Light = l2.light;
+  CONTENT.add(l1.group, l2.group);
+
+  // 4. Two-Way Switches S1 (Bottom-Left) & S2 (Bottom-Right)
+  const sw1 = makeTwoWaySwitch(V3(-0.19, 0, 0.26), 'switch_s1');
+  const sw2 = makeTwoWaySwitch(V3(0.18, 0, 0.26), 'switch_s2');
+  rockerArm1 = sw1.armPivot; rockerCap1 = sw1.rocker;
+  rockerArm2 = sw2.armPivot; rockerCap2 = sw2.rocker;
+  CONTENT.add(sw1.group, sw2.group);
+
+  // 5. Outer 20mm White PVC Conduits (X-Ray target, radius = 0.0135 so 5mm spaced wires sit cleanly inside!)
+  const R_PIPE = 0.0135;
+  const pathDbToB2 = [V3(0.28, 0.020, -0.005), V3(0.28, 0.020, -0.09), V3(0.125, 0.020, -0.09)];
+  const pathB2ToB1 = [V3(0.075, 0.020, -0.09), V3(-0.085, 0.020, -0.09)];
+  const pathB1ToL1 = [V3(-0.11, 0.020, -0.115), V3(-0.11, 0.020, -0.185), V3(-0.11, 0.052, -0.205), V3(-0.11, 0.056, -0.25)];
+  const pathB2ToL2 = [V3(0.10, 0.020, -0.115), V3(0.10, 0.020, -0.185), V3(0.10, 0.052, -0.205), V3(0.10, 0.056, -0.25)];
+  const pathB1ToS1 = [V3(-0.11, 0.020, -0.065), V3(-0.11, 0.020, 0.065), V3(-0.19, 0.020, 0.145), V3(-0.19, 0.020, 0.22)];
+  const pathB2ToS2 = [V3(0.10, 0.020, -0.065), V3(0.10, 0.020, 0.065), V3(0.18, 0.020, 0.145), V3(0.18, 0.020, 0.22)];
+
+  for (const p of [pathDbToB2, pathB2ToB1, pathB1ToL1, pathB2ToL2, pathB1ToS1, pathB2ToS2]) {
+    const pipe = makeWire(p, R_PIPE, M.pvc, CONTENT, 32);
+    markXray(pipe.mesh);
+    tagPart(pipe.mesh, 'conduit_box');
+  }
+
+  // 6. SPACED PARALLEL 1.5mm² MS IEC 60364 CABLES (4-6mm visual separation: +/-0.0055m, gauge r=0.0017m)
+  const RW = 0.0017;
+  // A) Live Feed (Brown): DB MCB 6A -> Box 2 -> Box 1 -> S1 Terminal C
+  const ptsLiveToS1 = [
+    V3(0.275, 0.024, 0.002), V3(0.275, 0.024, -0.084), V3(0.10, 0.024, -0.084),
+    V3(-0.116, 0.024, -0.084), V3(-0.116, 0.024, 0.065), V3(-0.196, 0.024, 0.145), V3(-0.212, 0.019, 0.242)
+  ];
+  makeWire(ptsLiveToS1, RW, M.wireLiveFeed, CONTENT, 48);
+
+  // B) Strapper 1 (L1-L1, Warm Brown): S1 L1 -> Box 1 -> Box 2 -> S2 L1
+  const ptsStrap1 = [
+    V3(-0.212, 0.018, 0.278), V3(-0.200, 0.018, 0.150), V3(-0.120, 0.018, 0.065),
+    V3(-0.120, 0.018, -0.096), V3(0.094, 0.018, -0.096), V3(0.094, 0.018, 0.065),
+    V3(0.174, 0.018, 0.150), V3(0.158, 0.018, 0.278)
+  ];
+  makeWire(ptsStrap1, RW, M.wireStrapper1, CONTENT, 56);
+
+  // C) Strapper 2 (L2-L2, Deep Brown): S1 L2 -> Box 1 -> Box 2 -> S2 L2
+  const ptsStrap2 = [
+    V3(-0.168, 0.023, 0.278), V3(-0.180, 0.023, 0.145), V3(-0.102, 0.023, 0.065),
+    V3(-0.102, 0.023, -0.078), V3(0.108, 0.023, -0.078), V3(0.108, 0.023, 0.065),
+    V3(0.188, 0.023, 0.145), V3(0.202, 0.023, 0.278)
+  ];
+  makeWire(ptsStrap2, RW, M.wireStrapper2, CONTENT, 56);
+
+  // D) Switch Wire (S2 C -> Lamp 2 L looped to Lamp 1 L, Brown)
+  const ptsSwToL2 = [
+    V3(0.158, 0.025, 0.242), V3(0.174, 0.025, 0.145), V3(0.094, 0.025, 0.065),
+    V3(0.094, 0.025, -0.185), V3(0.094, 0.056, -0.205), V3(0.058, 0.058, -0.258)
+  ];
+  const ptsSwL2ToL1 = [
+    V3(0.058, 0.058, -0.258), V3(0.090, 0.026, -0.185), V3(0.090, 0.026, -0.090),
+    V3(-0.116, 0.026, -0.090), V3(-0.116, 0.056, -0.205), V3(-0.152, 0.058, -0.258)
+  ];
+  makeWire(ptsSwToL2, RW, M.wireLiveFeed, CONTENT, 40);
+  makeWire(ptsSwL2ToL1, RW, M.wireLiveFeed, CONTENT, 48);
+
+  // E) Neutral (Blue): DB N1 -> Box 2 -> Lamp 2 N looped to Lamp 1 N
+  const ptsNeutralL2 = [
+    V3(0.285, 0.017, 0.002), V3(0.285, 0.017, -0.092), V3(0.104, 0.017, -0.092),
+    V3(0.104, 0.017, -0.185), V3(0.104, 0.050, -0.205), V3(0.100, 0.058, -0.258)
+  ];
+  const ptsNeutralL1 = [
+    V3(0.104, 0.017, -0.092), V3(-0.108, 0.017, -0.092),
+    V3(-0.108, 0.050, -0.205), V3(-0.110, 0.058, -0.258)
+  ];
+  makeWire(ptsNeutralL2, RW, M.wireNeutral, CONTENT, 40);
+  makeWire(ptsNeutralL1, RW, M.wireNeutral, CONTENT, 32);
+
+  // F) Earth (Green/Yellow): DB G -> Box 2 -> Lamp 2 E, Lamp 1 E, S2 E, S1 E
+  makeWire([V3(0.295, 0.014, 0.002), V3(0.295, 0.014, -0.098), V3(0.112, 0.014, -0.098), V3(0.112, 0.048, -0.205), V3(0.142, 0.058, -0.258)], RW, M.wireEarth, CONTENT, 36);
+  makeWire([V3(0.112, 0.014, -0.098), V3(-0.100, 0.014, -0.098), V3(-0.100, 0.048, -0.205), V3(-0.068, 0.058, -0.258)], RW, M.wireEarth, CONTENT, 32);
+  makeWire([V3(0.112, 0.014, -0.098), V3(0.112, 0.014, 0.065), V3(0.192, 0.014, 0.145), V3(0.204, 0.016, 0.238)], RW, M.wireEarth, CONTENT, 28);
+  makeWire([V3(-0.100, 0.014, -0.098), V3(-0.100, 0.014, 0.065), V3(-0.180, 0.014, 0.145), V3(-0.166, 0.016, 0.238)], RW, M.wireEarth, CONTENT, 28);
+
+  // 7. Mod 1: Toggleable 3D Dimension Callouts (Task 5.0)
+  dimGroup = new THREE.Group();
+  const dims = [
+    ['90° Aras Siling', V3(-0.22, 0.090, -0.20), '#38bdf8'],
+    ['10cm (Antara Kotak)', V3(-0.005, 0.068, -0.09), '#fbbf24'],
+    ['15cm', V3(-0.11, 0.088, -0.225), '#fbbf24'],
+    ['20cm', V3(0.20, 0.068, -0.09), '#fbbf24'],
+    ['15cm', V3(0.28, 0.068, -0.045), '#fbbf24'],
+    ['21cm (Ofset 45°)', V3(-0.18, 0.065, 0.115), '#34d399'],
+    ['21cm (Ofset 45°)', V3(0.17, 0.065, 0.115), '#34d399'],
+    ['20cm', V3(-0.19, 0.065, 0.195), '#cbd5e1'],
+  ];
+  for (const [txt, pos, col] of dims) {
+    const sp = makeBadgeSprite(txt, 'rgba(15,23,42,0.94)', col, txt.length > 10 ? 0.165 : 0.092);
+    sp.position.copy(pos);
+    dimGroup.add(sp);
+  }
+  CONTENT.add(dimGroup);
+
+  // 8. Mod 4: Multimeter / Insulation Tester (visible in Ujian 9.0)
+  testerGroup = new THREE.Group();
+  const tBody = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.034, 0.175, 2, 0.005), M.testerYellow);
+  tBody.position.set(-0.34, 0.017, 0.02); tBody.castShadow = true;
+  const tFace = new THREE.Mesh(new RoundedBoxGeometry(0.092, 0.008, 0.155, 2, 0.003), M.darkBox);
+  tFace.position.set(-0.34, 0.034, 0.02);
+  const lcdCanvas = canvas(192, 96);
+  testerLcdMat = new THREE.MeshBasicMaterial({ map: tex(lcdCanvas, true, false) });
+  const tLcd = new THREE.Mesh(new THREE.PlaneGeometry(0.076, 0.042), testerLcdMat);
+  tLcd.rotation.x = -Math.PI / 2; tLcd.position.set(-0.34, 0.039, -0.022);
+  probeRed = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.001, 0.085, 8), std({ color: 0xdc2626 }));
+  probeRed.rotation.z = -Math.PI / 2; probeRed.position.set(-0.23, 0.055, 0.0);
+  probeBlack = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.001, 0.085, 8), M.darkBox);
+  probeBlack.rotation.z = -Math.PI / 2; probeBlack.position.set(-0.23, 0.055, 0.04);
+  testerGroup.add(tBody, tFace, tLcd, probeRed, probeBlack);
+  testerGroup.visible = false;
+  CONTENT.add(testerGroup);
+
+  // 9. Animated FlowPulses for Task 8.0 Steps & Live Two-Way Strappers
+  FLOWS.push(new FlowPulse('f_live_s1', ptsLiveToS1, 0xf59e0b, 0.35, 5));
+  FLOWS.push(new FlowPulse('f_strap1', ptsStrap1, 0xfbbf24, 0.32, 6));
+  FLOWS.push(new FlowPulse('f_strap2', ptsStrap2, 0xf97316, 0.32, 6));
+  FLOWS.push(new FlowPulse('f_sw_l2', ptsSwToL2, 0xf59e0b, 0.38, 5));
+  FLOWS.push(new FlowPulse('f_sw_l1', ptsSwL2ToL1, 0xf59e0b, 0.38, 5));
+  FLOWS.push(new FlowPulse('f_neu_l2', ptsNeutralL2, 0x38bdf8, 0.38, 4));
+  FLOWS.push(new FlowPulse('f_neu_l1', ptsNeutralL1, 0x38bdf8, 0.38, 4));
+  FLOWS.push(new FlowPulse('f_earth', [V3(0.295, 0.017, 0.002), V3(0.112, 0.017, -0.098), V3(-0.100, 0.017, -0.098), V3(-0.068, 0.062, -0.258)], 0x22c55e, 0.40, 5));
+}
+
+function drawTesterLcd(l1, l2) {
+  const c = testerLcdMat.map.image, x = c.getContext('2d');
+  x.fillStyle = '#9db897'; x.fillRect(0, 0, 192, 96);
+  x.fillStyle = '#0f1f14'; x.font = 'bold 30px monospace'; x.textAlign = 'center';
+  x.fillText(l1, 96, 44);
+  x.font = 'bold 16px system-ui,sans-serif';
+  x.fillText(l2, 96, 76);
+  testerLcdMat.map.needsUpdate = true;
+}
+
+/* =====================================================================================
+   5. 3D POINTER, LIGHTING & MODES
+   ===================================================================================== */
+const pointerRig = new THREE.Group();
+{
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.044, 14), std({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.95 }));
+  cone.rotation.x = Math.PI; cone.position.y = 0.030;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.022, 0.029, 20), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.004;
+  pointerRig.add(cone, ring);
+  pointerRig.visible = false;
+  CONTENT.add(pointerRig);
+}
+
+const sceneRoot = new THREE.Group();
+sceneRoot.add(CONTENT);
+
+function setupLighting(scene, renderer, isPreview) {
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.68;
+  pmrem.dispose();
+
+  scene.add(new THREE.HemisphereLight(0xeef6ff, 0x3b4252, 0.80));
+  const key = new THREE.DirectionalLight(0xfff6e8, 1.85);
+  key.position.set(1.2, 2.2, 1.4);
+  if (isPreview) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    Object.assign(key.shadow.camera, { left: -0.9, right: 0.9, top: 0.9, bottom: -0.9, near: 0.2, far: 6 });
+    key.shadow.bias = -0.0005;
+  }
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x93c5fd, 0.72);
+  rim.position.set(-1.3, 1.0, -1.2);
+  scene.add(rim);
+}
+
+const WIRING_STEPS = [
+  {
+    title: 'Langkah 1: Bekalan Hidup DB (MCB 6A) -> S1 Terminal C',
+    desc: 'Wayar Coklat (Live) dari MCB 6A melalui dua kotak 3-hala dan ofset 45° ke terminal C (Common) Suis S1.',
+    pointer: V3(-0.19, 0.08, 0.26),
+    flows: ['f_live_s1'],
+  },
+  {
+    title: 'Langkah 2: Kabel Strappers (S1 L1/L2 <-> S2 L1/L2)',
+    desc: 'Dua kabel Coklat berasingan (jarak 5mm) menghubungkan terminal L1 ke L1 dan L2 ke L2 antara Suis S1 & S2.',
+    pointer: V3(-0.005, 0.075, -0.09),
+    flows: ['f_strap1', 'f_strap2'],
+  },
+  {
+    title: 'Langkah 3: Wayar Suis (S2 C -> Lampu 1 & Lampu 2 Terminal L)',
+    desc: 'Kabel suiz dari terminal C Suis S2 naik ke Lampu Batten 2 (L) dan diloop secara selari ke Lampu Batten 1 (L).',
+    pointer: V3(0.10, 0.095, -0.27),
+    flows: ['f_sw_l2', 'f_sw_l1'],
+  },
+  {
+    title: 'Langkah 4: Kabel Neutral (Biru) & Bumi (Hijau/Kuning)',
+    desc: 'Neutral (Biru) dari Bar N1 terus ke terminal N Lampu 2 & Lampu 1. Bumi (Hijau/Kuning) ke semua terminal E.',
+    pointer: V3(-0.11, 0.095, -0.27),
+    flows: ['f_neu_l2', 'f_neu_l1', 'f_earth'],
+  }
+];
+
+const TESTS_INFO = {
+  cont: {
+    lcd1: '0.28 \u03A9', lcd2: 'KETERUSAN OK',
+    html: '<strong>Ujian Keterusan (Continuity):</strong> Kriteria lulus <code>&lt; 1 \u03A9</code>.<br>S1 &amp; S2 pada laluan sama (L&amp;N dipintas di beban): <strong>0.28 \u03A9 (LULUS)</strong> | L&amp;E: <strong>0.34 \u03A9 (LULUS)</strong>.'
+  },
+  pol: {
+    lcd1: '0.21 \u03A9', lcd2: 'KUTUB S1/S2 OK',
+    html: '<strong>Ujian Kekutuban (Polarity):</strong> Kriteria <code>&lt; 1 \u03A9</code>.<br>Mengesahkan Suis 2-Hala S1 &amp; S2 memutuskan pengalir <strong>Hidup (Coklat)</strong>, bukan Neutral! (<strong>0.21 \u03A9 LULUS</strong>).'
+  },
+  ins: {
+    lcd1: '>200 M\u03A9', lcd2: 'PENEBATAN OK',
+    html: '<strong>Ujian Penebatan (500V DC):</strong> Kriteria <code>&gt; 1 M\u03A9</code>.<br>L-N: <strong>&gt;200 M\u03A9 (LULUS)</strong> | L-E: <strong>&gt;200 M\u03A9 (LULUS)</strong> | N-E: <strong>&gt;200 M\u03A9 (LULUS)</strong>.'
+  }
+};
+
+const state = {
+  mode: 'layout',    // 'layout' | 'wiring' | 'live' | 'test'
+  showDims: true,
+  xray: false,
+  xrayMix: 0,
+  wireStep: 0,
+  s1Pos: 0,          // 0 = L1, 1 = L2
+  s2Pos: 0,          // 0 = L1, 1 = L2  (Lamps ON when s1Pos === s2Pos!)
+  testType: 'cont',
+  inspectId: null,
+};
+
+const $ = id => document.getElementById(id);
+function refreshUI() {
+  $('btn-m-layout').classList.toggle('active', state.mode === 'layout');
+  $('btn-m-wiring').classList.toggle('active', state.mode === 'wiring');
+  $('btn-m-live').classList.toggle('active', state.mode === 'live');
+  $('btn-m-test').classList.toggle('active', state.mode === 'test');
+  $('btn-xray').classList.toggle('active', state.xray);
+  $('btn-dims-top').classList.toggle('active', state.showDims);
+
+  $('panel-layout').classList.toggle('open', state.mode === 'layout');
+  $('panel-wiring').classList.toggle('open', state.mode === 'wiring');
+  $('panel-live').classList.toggle('open', state.mode === 'live');
+  $('panel-test').classList.toggle('open', state.mode === 'test');
+  $('btn-toggle-dims').classList.toggle('active', state.showDims);
+
+  const ws = WIRING_STEPS[state.wireStep];
+  $('wire-title').textContent = ws.title;
+  $('wire-desc').textContent = ws.desc;
+  $('btn-w-prev').disabled = state.wireStep <= 0;
+  $('btn-w-next').disabled = state.wireStep >= WIRING_STEPS.length - 1;
+
+  const lit = state.s1Pos === state.s2Pos;
+  $('btn-s1').textContent = `Tekan Suis S1 (${state.s1Pos === 0 ? 'C-L1' : 'C-L2'})`;
+  $('btn-s2').textContent = `Tekan Suis S2 (${state.s2Pos === 0 ? 'C-L1' : 'C-L2'})`;
+  $('btn-s1').classList.toggle('on', lit);
+  $('btn-s2').classList.toggle('on', lit);
+  $('live-badge').classList.toggle('lit', lit);
+  $('live-badge').textContent = lit
+    ? `LAMPU 1 & 2: MENYALA (Litar Lengkap melalui Strapper ${state.s1Pos === 0 ? 'L1-L1' : 'L2-L2'})`
+    : 'LAMPU 1 & 2: PADAM (Litar Terbuka — S1 & S2 pada Strapper Berlainan)';
+
+  $('btn-t-cont').classList.toggle('active', state.testType === 'cont');
+  $('btn-t-pol').classList.toggle('active', state.testType === 'pol');
+  $('btn-t-ins').classList.toggle('active', state.testType === 'ins');
+  const ti = TESTS_INFO[state.testType];
+  $('test-result').innerHTML = ti.html;
+  drawTesterLcd(ti.lcd1, ti.lcd2);
+
+  if (state.inspectId && HOTSPOTS[state.inspectId]) {
+    const h = HOTSPOTS[state.inspectId];
+    $('info-card').classList.add('open');
+    $('info-name').textContent = h.name;
+    $('info-rating').textContent = h.rating;
+    $('info-func').textContent = h.func;
+    $('info-spec').textContent = h.spec;
+  } else {
+    $('info-card').classList.remove('open');
+  }
+}
+
+$('btn-m-layout').onclick = () => { state.mode = 'layout'; state.showDims = true; refreshUI(); };
+$('btn-m-wiring').onclick = () => { state.mode = 'wiring'; state.xray = true; state.showDims = false; refreshUI(); };
+$('btn-m-live').onclick = () => { state.mode = 'live'; state.xray = true; state.showDims = false; refreshUI(); };
+$('btn-m-test').onclick = () => { state.mode = 'test'; state.showDims = false; refreshUI(); };
+$('btn-xray').onclick = () => { state.xray = !state.xray; refreshUI(); };
+$('btn-dims-top').onclick = () => { state.showDims = !state.showDims; refreshUI(); };
+$('btn-toggle-dims').onclick = () => { state.showDims = !state.showDims; refreshUI(); };
+$('btn-w-prev').onclick = () => { state.wireStep = Math.max(0, state.wireStep - 1); refreshUI(); };
+$('btn-w-next').onclick = () => { state.wireStep = Math.min(WIRING_STEPS.length - 1, state.wireStep + 1); refreshUI(); };
+$('btn-s1').onclick = () => { state.s1Pos = state.s1Pos ? 0 : 1; refreshUI(); };
+$('btn-s2').onclick = () => { state.s2Pos = state.s2Pos ? 0 : 1; refreshUI(); };
+$('btn-t-cont').onclick = () => { state.testType = 'cont'; refreshUI(); };
+$('btn-t-pol').onclick = () => { state.testType = 'pol'; refreshUI(); };
+$('btn-t-ins').onclick = () => { state.testType = 'ins'; refreshUI(); };
+$('info-close').onclick = () => { state.inspectId = null; refreshUI(); };
+$('btn-reset').onclick = () => {
+  state.mode = 'layout'; state.showDims = true; state.xray = false;
+  state.wireStep = 0; state.s1Pos = 0; state.s2Pos = 0; state.inspectId = null;
+  refreshUI();
+};
+
+/* =====================================================================================
+   6. SIMULATION TICK & RAYCASTING
+   ===================================================================================== */
+function tickScene(t, dt) {
+  // Full Accessory X-Ray (Conduits + S1/S2 Switches + Batten Lamp 1 & 2)
+  state.xrayMix += ((state.xray ? 1 : 0) - state.xrayMix) * Math.min(1, dt * 8);
+  const xrayOn = state.xrayMix > 0.1;
+  for (const s of XRAY_SHELLS) {
+    const nextTrans = xrayOn ? true : s.transparent;
+    if (s.mat.transparent !== nextTrans) { s.mat.transparent = nextTrans; s.mat.needsUpdate = true; }
+    if (xrayOn) {
+      s.mat.opacity = lerp(s.opacity, 0.20, state.xrayMix);
+      s.mat.depthWrite = false;
+      s.mesh.renderOrder = 10;
+    } else {
+      s.mat.opacity = s.opacity;
+      s.mat.depthWrite = s.depthWrite;
+      s.mesh.renderOrder = 0;
+    }
+  }
+
+  dimGroup.visible = state.showDims;
+
+  // Physical internal copper contact arms (pivot between C-L1 (angle 0) and C-L2 (angle +0.86 rad))
+  const tgtArm1 = state.s1Pos === 0 ? 0.0 : 0.86;
+  const tgtArm2 = state.s2Pos === 0 ? 0.0 : -0.86;
+  rockerArm1.rotation.y += (tgtArm1 - rockerArm1.rotation.y) * Math.min(1, dt * 12);
+  rockerArm2.rotation.y += (tgtArm2 - rockerArm2.rotation.y) * Math.min(1, dt * 12);
+  rockerCap1.rotation.x = state.s1Pos === 0 ? -0.22 : 0.22;
+  rockerCap2.rotation.x = state.s2Pos === 0 ? -0.22 : 0.22;
+
+  // Live Two-Way Lamp Output (lit when S1 == S2 in 'live' mode!)
+  const lampsLit = state.mode === 'live' && state.s1Pos === state.s2Pos;
+  lamp1TubeMat.emissiveIntensity = lampsLit ? 1.85 : 0.0;
+  lamp2TubeMat.emissiveIntensity = lampsLit ? 1.85 : 0.0;
+  lamp1Light.intensity = lampsLit ? 1.45 : 0.0;
+  lamp2Light.intensity = lampsLit ? 1.45 : 0.0;
+
+  // Animated FlowPulses (Wiring steps OR Live active strapper)
+  const activeFlows = new Set();
+  if (state.mode === 'wiring') {
+    for (const id of WIRING_STEPS[state.wireStep].flows) activeFlows.add(id);
+  } else if (lampsLit) {
+    activeFlows.add('f_live_s1');
+    activeFlows.add(state.s1Pos === 0 ? 'f_strap1' : 'f_strap2');
+    activeFlows.add('f_sw_l2');
+    activeFlows.add('f_sw_l1');
+  }
+  for (const fl of FLOWS) fl.update(t, activeFlows.has(fl.id));
+
+  if (state.mode === 'wiring') {
+    pointerRig.visible = true;
+    pointerRig.position.copy(WIRING_STEPS[state.wireStep].pointer);
+    pointerRig.position.y += 0.012 * Math.sin(t * 4);
+    pointerRig.rotation.y = t * 1.4;
+  } else {
+    pointerRig.visible = false;
+  }
+
+  testerGroup.visible = state.mode === 'test';
+  if (testerGroup.visible) {
+    probeRed.position.y = 0.052 + 0.008 * Math.sin(t * 3.5);
+    probeBlack.position.y = 0.052 + 0.008 * Math.cos(t * 3.5);
+  }
+
+  const pulse = 0.22 + 0.2 * Math.sin(t * 5);
+  for (const [partId, meshes] of PART_MAP.entries()) {
+    const hi = state.inspectId === partId;
+    for (const m of meshes) {
+      if (m.material === lamp1TubeMat || m.material === lamp2TubeMat) continue;
+      if (m.material && m.material.emissive && m.userData.baseEmissive) {
+        if (hi) { m.material.emissive.setHex(0x0ea5e9); m.material.emissiveIntensity = pulse; }
+        else { m.material.emissive.copy(m.userData.baseEmissive); m.material.emissiveIntensity = m.userData.baseEmissiveIntensity; }
+      }
+    }
+  }
+}
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function attachTapRaycast(domEl, getCamera) {
+  let dx = 0, dy = 0;
+  domEl.addEventListener('pointerdown', e => { dx = e.clientX; dy = e.clientY; });
+  domEl.addEventListener('pointerup', e => {
+    if (Math.hypot(e.clientX - dx, e.clientY - dy) > 10) return;
+    const rect = domEl.getBoundingClientRect();
+    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, getCamera());
+    const hits = raycaster.intersectObjects(CONTENT.children, true);
+    for (const h of hits) {
+      if (!h.object.visible) continue;
+      if (h.object.userData.partId && HOTSPOTS[h.object.userData.partId]) {
+        state.inspectId = h.object.userData.partId;
+        refreshUI();
+        return;
+      }
+    }
+  });
+}
+
+/* =====================================================================================
+   7. PREVIEW (DARK MATTE SLATE FLOOR) vs. LIVE MINDAR (NO VIRTUAL PLANE)
+   ===================================================================================== */
+async function startPreviewMode() {
+  $('splash').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  $('status-dot').classList.add('ok');
+
+  const container = $('ar-container');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(container.clientWidth || 450, container.clientHeight || 800);
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b1120);
+  setupLighting(scene, renderer, true);
+
+  const camera = new THREE.PerspectiveCamera(42, (container.clientWidth || 450) / (container.clientHeight || 800), 0.02, 20);
+  camera.position.set(0.54, 0.76, 0.90);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.target.set(0.05, 0.03, 0.0);
+  controls.update();
+
+  // High-contrast Dark Matte Slate Floor (#1e293b) + subtle grid
+  const slateFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.4, 1.8),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.92, metalness: 0.05 })
+  );
+  slateFloor.rotation.x = -Math.PI / 2;
+  slateFloor.position.y = -0.0012;
+  slateFloor.receiveShadow = true;
+  scene.add(slateFloor);
+  scene.add(new THREE.GridHelper(1.8, 18, 0x334155, 0x263449));
+
+  // Semi-transparent 2D reference marker plane (opacity: 0.35) so conduits/cables pop cleanly!
+  const markerPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.0, 0.646),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, transparent: true, opacity: 0.35 })
+  );
+  markerPlane.rotation.x = -Math.PI / 2;
+  markerPlane.position.y = -0.0004;
+  markerPlane.receiveShadow = true;
+  scene.add(markerPlane);
+
+  new THREE.TextureLoader().load('./target_preview.png', t => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    const aspect = t.image.height / t.image.width;
+    markerPlane.geometry.dispose();
+    markerPlane.geometry = new THREE.PlaneGeometry(1.0, aspect);
+    markerPlane.material.map = t;
+    markerPlane.material.needsUpdate = true;
+  });
+
+  scene.add(sceneRoot);
+  attachTapRaycast(renderer.domElement, () => camera);
+
+  window.addEventListener('resize', () => {
+    const w = container.clientWidth, h = container.clientHeight;
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+
+  let simTime = 0, last = performance.now();
+  const renderFrame = (dt = 0.016, fixedT = null) => {
+    simTime = fixedT !== null ? fixedT : simTime + dt;
+    tickScene(simTime, dt);
+    controls.update();
+    renderer.render(scene, camera);
+  };
+
+  if (!HEADLESS) {
+    renderer.setAnimationLoop(() => {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      renderFrame(dt);
+    });
+  } else {
+    renderFrame(0.016, 0.5);
+  }
+
+  window.__arAudit = () => {
+    sceneRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    let meshes = 0;
+    CONTENT.traverse(o => {
+      if (o.isMesh) { meshes++; box.expandByObject(o); }
+    });
+    return {
+      minY: Number(box.min.y.toFixed(5)),
+      maxY: Number(box.max.y.toFixed(5)),
+      minX: Number(box.min.x.toFixed(5)),
+      maxX: Number(box.max.x.toFixed(5)),
+      minZ: Number(box.min.z.toFixed(5)),
+      maxZ: Number(box.max.z.toFixed(5)),
+      yAboveMarker: box.min.y >= -0.002,
+      meshCount: meshes,
+      triangles: renderer.info.render.triangles,
+      stepCount: WIRING_STEPS.length,
+      hotspotCount: Object.keys(HOTSPOTS).length,
+    };
+  };
+
+  window.__setPreviewState = opts => {
+    if (opts.mode) state.mode = opts.mode;
+    if (typeof opts.explode === 'boolean') { state.xray = opts.explode; state.xrayMix = opts.explode ? 1 : 0; }
+    if (typeof opts.xray === 'boolean') { state.xray = opts.xray; state.xrayMix = opts.xray ? 1 : 0; }
+    if (typeof opts.step === 'number') {
+      state.mode = opts.step >= 0 ? 'wiring' : (opts.mode || 'layout');
+      state.wireStep = Math.max(0, Math.min(WIRING_STEPS.length - 1, opts.step));
+    }
+    if (typeof opts.fault === 'boolean' && opts.fault) { state.mode = 'live'; state.xray = true; state.xrayMix = 1; state.s1Pos = 0; state.s2Pos = 0; }
+    if (typeof opts.s1 === 'number') state.s1Pos = opts.s1;
+    if (typeof opts.s2 === 'number') state.s2Pos = opts.s2;
+    state.showDims = typeof opts.dims === 'boolean' ? opts.dims : (state.mode === 'layout');
+    if (opts.inspectId !== undefined) state.inspectId = opts.inspectId;
+    refreshUI();
+    if (opts.cam) camera.position.set(...opts.cam);
+    if (opts.target) controls.target.set(...opts.target);
+    renderFrame(0.35, opts.t ?? 1.25);
+  };
+
+  window.__arReady = true;
+}
+
+async function startARMode() {
+  $('splash').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+
+  const mindarThree = new MindARThree({
+    container: $('ar-container'),
+    imageTargetSrc: './target.mind',
+    uiScanning: 'yes',
+    uiLoading: 'yes',
+  });
+  const { renderer, scene, camera } = mindarThree;
+  setupLighting(scene, renderer, false);
+
+  // Live AR floats directly over physical PW3 worksheet with ZERO virtual marker plane
+  const markerMount = new THREE.Group();
+  markerMount.rotation.x = Math.PI / 2;
+  markerMount.add(sceneRoot);
+
+  const anchor = mindarThree.addAnchor(0);
+  anchor.group.add(markerMount);
+  anchor.onTargetFound = () => { $('status-dot').classList.add('ok'); };
+  anchor.onTargetLost = () => { $('status-dot').classList.remove('ok'); };
+
+  attachTapRaycast($('ar-container'), () => camera);
+
+  await mindarThree.start();
+  let last = performance.now(), t = 0;
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+    tickScene(t, dt);
+    renderer.render(scene, camera);
+  });
+}
+
+refreshUI();
+$('btn-start-ar').onclick = () => startARMode().catch(err => alert('Ralat Kamera/MindAR: ' + err.message + '\nTip: Telefon perlukan HTTPS (guna serve.py).'));
+$('btn-start-preview').onclick = () => startPreviewMode();
+
+if (PREVIEW_MODE || HEADLESS) {
+  startPreviewMode();
+}
+</script>
+</body>
+</html>
