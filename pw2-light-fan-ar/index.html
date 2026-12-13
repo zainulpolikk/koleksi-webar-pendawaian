@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>PW2: Pendawaian Lampu &amp; Kipas Siling — WebAR</title>
+<style>
+  :root {
+    --bg: rgba(12, 17, 27, 0.86);
+    --border: rgba(255, 255, 255, 0.15);
+    --text: #eef2f7;
+    --muted: #9aa8bc;
+    --accent: #38bdf8;
+    --accent-glow: rgba(56, 189, 248, 0.28);
+    --warn: #f59e0b;
+    --ok: #22c55e;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bot: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #0b0f17; color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    touch-action: manipulation; user-select: none;
+  }
+  #ar-container { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+  #ar-container canvas { display: block; width: 100%; height: 100%; }
+
+  #splash {
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center; padding: 18px;
+    background: radial-gradient(circle at 50% 25%, #182338 0%, #090d14 78%);
+  }
+  #splash.hidden { display: none; }
+  .splash-card {
+    width: 100%; max-width: 395px; padding: 20px 18px; border-radius: 18px;
+    background: rgba(16, 22, 34, 0.94); border: 1px solid var(--border);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); text-align: center;
+  }
+  .splash-badge {
+    display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: var(--accent-glow); border: 1px solid var(--accent); color: #bae6fd; margin-bottom: 10px;
+  }
+  .splash-thumb {
+    width: 210px; height: 132px; object-fit: contain; margin: 4px auto 12px;
+    border-radius: 10px; background: #fff; padding: 5px; border: 2px solid var(--accent);
+    display: block;
+  }
+  .splash-card h1 { font-size: 17px; margin: 0 0 6px; line-height: 1.25; }
+  .splash-card p { font-size: 12.5px; color: var(--muted); margin: 0 0 15px; line-height: 1.45; }
+  .btn-primary {
+    width: 100%; padding: 13px 16px; border-radius: 12px; border: none;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff;
+    font-size: 14.5px; font-weight: 700; cursor: pointer; margin-bottom: 9px;
+  }
+  .btn-secondary {
+    width: 100%; padding: 10px 14px; border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border);
+    color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  #hud.hidden { display: none; }
+  .topbar {
+    position: absolute; top: calc(8px + var(--safe-top)); left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: auto;
+  }
+  .brand-pill {
+    display: flex; align-items: center; gap: 7px; min-width: 0;
+    padding: 6px 11px; border-radius: 999px; background: var(--bg);
+    border: 1px solid var(--border); backdrop-filter: blur(12px);
+  }
+  .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); flex-shrink: 0; }
+  .status-dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .brand-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 195px; }
+  .top-actions { display: flex; gap: 5px; flex-shrink: 0; }
+  .icon-btn {
+    padding: 6px 10px; border-radius: 999px; background: var(--bg);
+    border: 1px solid var(--border); color: var(--text); font-size: 10.8px; font-weight: 650;
+    backdrop-filter: blur(12px); cursor: pointer;
+  }
+  .icon-btn.active { background: var(--accent-glow); border-color: var(--accent); color: #fff; }
+
+  /* Tap-to-Inspect Card */
+  #info-card {
+    position: absolute; top: calc(48px + var(--safe-top)); left: 10px; right: 10px;
+    max-width: 390px; margin: 0 auto; padding: 11px 13px; border-radius: 14px;
+    background: rgba(13, 18, 30, 0.93); border: 1px solid rgba(56, 189, 248, 0.52);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5); backdrop-filter: blur(14px);
+    pointer-events: auto; display: none;
+  }
+  #info-card.open { display: block; }
+  .info-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+  .info-name { font-size: 13.8px; font-weight: 750; color: #fff; }
+  .info-rating { font-size: 11px; font-weight: 700; color: #7dd3fc; margin-top: 2px; }
+  .info-close {
+    width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 14px; line-height: 1; cursor: pointer; flex-shrink: 0;
+  }
+  .info-func { font-size: 11.8px; color: #e2e8f0; line-height: 1.4; margin-bottom: 7px; }
+  .info-spec {
+    font-size: 11px; color: #bae6fd; background: rgba(56, 189, 248, 0.14);
+    border-left: 3px solid var(--accent); padding: 5px 8px; border-radius: 6px; line-height: 1.35;
+  }
+
+  /* Bottom Contextual Panel + Mode Dock */
+  .bottom-stack {
+    position: absolute; left: 8px; right: 8px; bottom: calc(8px + var(--safe-bot));
+    max-width: 490px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px;
+    pointer-events: auto;
+  }
+  .panel {
+    padding: 9px 11px; border-radius: 13px; background: var(--bg);
+    border: 1px solid var(--border); backdrop-filter: blur(12px); display: none;
+  }
+  .panel.open { display: block; }
+  .panel-tag { font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); }
+  .panel-title { font-size: 13px; font-weight: 750; margin: 2px 0 3px; }
+  .panel-desc { font-size: 11.4px; color: #cbd5e1; line-height: 1.36; margin-bottom: 7px; }
+
+  .row-btns { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  .sub-btn {
+    flex: 1; min-width: 72px; padding: 7px 8px; border-radius: 9px;
+    background: rgba(255, 255, 255, 0.07); border: 1px solid var(--border);
+    color: var(--text); font-size: 11px; font-weight: 650; cursor: pointer; text-align: center;
+  }
+  .sub-btn.active { background: var(--accent-glow); border-color: var(--accent); color: #fff; }
+  .sub-btn.on { background: rgba(34, 197, 94, 0.24); border-color: var(--ok); color: #bbf7d0; }
+  .speed-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 100%; margin-top: 6px; }
+  .spd-btn {
+    padding: 6px 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.07);
+    border: 1px solid var(--border); color: var(--text); font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .spd-btn.active { background: var(--accent); border-color: #7dd3fc; color: #082f49; }
+
+  .test-result {
+    margin-top: 7px; padding: 6px 8px; border-radius: 8px;
+    background: rgba(34, 197, 94, 0.14); border-left: 3px solid var(--ok);
+    font-size: 11.2px; color: #dcfce7; line-height: 1.35;
+  }
+
+  .dock {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+    padding: 6px; border-radius: 14px; background: var(--bg);
+    border: 1px solid var(--border); backdrop-filter: blur(14px);
+  }
+  .dock-btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; padding: 7px 2px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05); border: 1px solid transparent;
+    color: var(--text); font-size: 9.8px; font-weight: 650; cursor: pointer; text-align: center;
+  }
+  .dock-btn span.ico { font-size: 13px; line-height: 1; }
+  .dock-btn.active { background: var(--accent-glow); border-color: var(--accent); color: #fff; }
+
+  body.headless #splash { display: none !important; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<div id="ar-container"></div>
+
+<div id="splash">
+  <div class="splash-card">
+    <span class="splash-badge">DEE10112 • AMALI 2 (PW2)</span>
+    <img class="splash-thumb" src="./target_preview.png" alt="Rajah Susun Atur PW2" onerror="this.style.display='none'">
+    <h1>Pendawaian Lampu &amp; Kipas Siling</h1>
+    <p>Halakan kamera ke <strong>Rajah Susun Atur Seksyen 5.0</strong> PW2 untuk melihat konduit PVC 20mm, wayar MS IEC 60364 (Coklat/Biru/Hijau-Kuning), operasi kipas &amp; lampu, serta ujian Task 9.0.</p>
+    <button id="btn-start-ar" class="btn-primary">Mula Imbas AR (Kamera)</button>
+    <button id="btn-start-preview" class="btn-secondary">Pratonton 3D (Tanpa Kamera)</button>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div class="topbar">
+    <div class="brand-pill">
+      <span id="status-dot" class="status-dot"></span>
+      <span class="brand-title">PW2: Lampu &amp; Kipas Siling</span>
+    </div>
+    <div class="top-actions">
+      <button id="btn-dims-top" class="icon-btn">Ukuran</button>
+      <button id="btn-reset" class="icon-btn">Reset</button>
+    </div>
+  </div>
+
+  <div id="info-card">
+    <div class="info-head">
+      <div>
+        <div id="info-name" class="info-name">Komponen</div>
+        <div id="info-rating" class="info-rating">Kadaran</div>
+      </div>
+      <button id="info-close" class="info-close" aria-label="Tutup">&times;</button>
+    </div>
+    <div id="info-func" class="info-func"></div>
+    <div id="info-spec" class="info-spec"></div>
+  </div>
+
+  <div class="bottom-stack">
+    <!-- Mod 1: Susun Atur Konduit & Ukuran (Task 5.0) -->
+    <div id="panel-layout" class="panel">
+      <div class="panel-tag">MOD 1 • SUSUN ATUR KONDUIT &amp; UKURAN (TASK 5.0)</div>
+      <div class="panel-title">Konduit PVC 20mm, Kotak 3-Hala &amp; Ofset 45°</div>
+      <div class="panel-desc">Memaparkan lenturan 90° di Aras Siling, ofset 45° (21cm) ke suis, serta penyambung jantan-betina mengikut ukuran sebenar.</div>
+      <div class="row-btns">
+        <button id="btn-toggle-dims" class="sub-btn active">Papar Label Ukuran 3D</button>
+      </div>
+    </div>
+
+    <!-- Mod 2: Laluan Pendawaian (Task 8.0) -->
+    <div id="panel-wiring" class="panel">
+      <div id="wire-tag" class="panel-tag">MOD 2 • LALUAN PENDAWAIAN (TASK 8.0)</div>
+      <div id="wire-title" class="panel-title">Litar 1: Lampu Batten (MCB 6A #1)</div>
+      <div id="wire-desc" class="panel-desc"></div>
+      <div class="row-btns">
+        <button id="btn-cir-1" class="sub-btn active">Litar 1: Lampu</button>
+        <button id="btn-cir-2" class="sub-btn">Litar 2: Kipas Siling</button>
+      </div>
+    </div>
+
+    <!-- Mod 3: Simulasi Operasi Langsung (Live Test) -->
+    <div id="panel-live" class="panel">
+      <div class="panel-tag">MOD 3 • SIMULASI OPERASI LANGSUNG</div>
+      <div class="panel-title">Kawal Suis 1 (Lampu) &amp; Suis 2 + Regulator Kipas</div>
+      <div class="row-btns">
+        <button id="btn-sw1" class="sub-btn">Suis 1 (Lampu): OFF</button>
+        <button id="btn-sw2" class="sub-btn">Suis 2 (Kipas): OFF</button>
+      </div>
+      <div class="speed-row">
+        <button class="spd-btn active" data-spd="0">0</button>
+        <button class="spd-btn" data-spd="1">1</button>
+        <button class="spd-btn" data-spd="2">2</button>
+        <button class="spd-btn" data-spd="3">3</button>
+        <button class="spd-btn" data-spd="4">4</button>
+        <button class="spd-btn" data-spd="5">5</button>
+      </div>
+    </div>
+
+    <!-- Mod 4: Ujian Pemasangan Elektrik (Task 9.0) -->
+    <div id="panel-test" class="panel">
+      <div class="panel-tag">MOD 4 • UJIAN PEMASANGAN ELEKTRIK (TASK 9.0)</div>
+      <div class="panel-title">Multimeter &amp; Penguji Penebatan (Peraturan Elektrik 1994)</div>
+      <div class="row-btns">
+        <button id="btn-t-cont" class="sub-btn active">1. Keterusan</button>
+        <button id="btn-t-pol" class="sub-btn">2. Kekutuban</button>
+        <button id="btn-t-ins" class="sub-btn">3. Penebatan</button>
+      </div>
+      <div id="test-result" class="test-result"></div>
+    </div>
+
+    <div class="dock">
+      <button id="btn-m-layout" class="dock-btn active"><span class="ico">&#9635;</span><span>Ukuran 5.0</span></button>
+      <button id="btn-m-wiring" class="dock-btn"><span class="ico">&#9889;</span><span>Litar 8.0</span></button>
+      <button id="btn-xray" class="dock-btn"><span class="ico">&#128065;</span><span>X-Ray Konduit</span></button>
+      <button id="btn-m-live" class="dock-btn"><span class="ico">&#9728;</span><span>Operasi</span></button>
+      <button id="btn-m-test" class="dock-btn"><span class="ico">&#10004;</span><span>Ujian 9.0</span></button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MindARThree } from 'mindar-image-three';
+
+/* =====================================================================================
+   1. HELPERS & PROCEDURAL PBR TEXTURES
+   ===================================================================================== */
+const Q = new URLSearchParams(location.search);
+const PREVIEW_MODE = Q.has('preview');
+const HEADLESS = Q.has('headless');
+if (HEADLESS) document.body.classList.add('headless');
+
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const clamp255 = v => (v < 0 ? 0 : v > 255 ? 255 : v);
+const lerp = (a, b, u) => a + (b - a) * u;
+
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const PERM = new Uint8Array(512);
+{ const r = rng(202); const p = [...Array(256).keys()].sort(() => r() - 0.5); for (let i = 0; i < 512; i++) PERM[i] = p[i & 255]; }
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const h = (i, j) => PERM[(PERM[(xi + i) & 255] + yi + j) & 255] / 255;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v;
+}
+function fbm(x, y, o = 3) {
+  let s = 0, a = 0.5, f = 1;
+  for (let i = 0; i < o; i++) { s += a * vnoise(x * f, y * f); f *= 2; a *= 0.5; }
+  return s;
+}
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function tex(c, srgb = true, rep = false) {
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function noiseTex(S, T, fn) {
+  const C = canvas(S, S), cx = C.getContext('2d'), ci = cx.createImageData(S, S);
+  const Rg = canvas(S, S), rx = Rg.getContext('2d'), ri = rx.createImageData(S, S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const [r, g, b, ro] = fn(i / S * T, j / S * T);
+    const k = (j * S + i) * 4;
+    ci.data[k] = clamp255(r); ci.data[k + 1] = clamp255(g); ci.data[k + 2] = clamp255(b); ci.data[k + 3] = 255;
+    ri.data[k] = ri.data[k + 1] = ri.data[k + 2] = clamp255(ro * 255); ri.data[k + 3] = 255;
+  }
+  cx.putImageData(ci, 0, 0); rx.putImageData(ri, 0, 0);
+  return { map: tex(C, true, true), rough: tex(Rg, false, true) };
+}
+function earthStripeTex() {
+  const c = canvas(128, 128), x = c.getContext('2d');
+  x.fillStyle = '#1b8a3a'; x.fillRect(0, 0, 128, 128);
+  x.fillStyle = '#f2cc19';
+  for (let i = -128; i < 256; i += 32) {
+    x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 16, 0); x.lineTo(i + 144, 128); x.lineTo(i + 128, 128); x.closePath(); x.fill();
+  }
+  return tex(c, true, true);
+}
+function makeBadgeSprite(text, bg = 'rgba(15,23,42,0.9)', fg = '#38bdf8', scaleW = 0.13) {
+  const c = canvas(256, 72), x = c.getContext('2d');
+  x.fillStyle = bg; x.beginPath(); x.roundRect(4, 4, 248, 64, 16); x.fill();
+  x.strokeStyle = fg; x.lineWidth = 4; x.stroke();
+  x.fillStyle = '#ffffff'; x.font = 'bold 26px system-ui,sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, 128, 37);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(c), transparent: true, depthTest: false }));
+  sp.scale.set(scaleW, scaleW * 0.28, 1);
+  sp.renderOrder = 20;
+  return sp;
+}
+function regDialTex() {
+  const c = canvas(256, 256), x = c.getContext('2d');
+  x.fillStyle = '#f8fafc'; x.fillRect(0, 0, 256, 256);
+  x.strokeStyle = '#cbd5e1'; x.lineWidth = 8; x.strokeRect(8, 8, 240, 240);
+  x.fillStyle = '#0f172a'; x.font = 'bold 24px system-ui,sans-serif'; x.textAlign = 'center';
+  const labels = ['0', '1', '2', '3', '4', '5'];
+  for (let i = 0; i < 6; i++) {
+    const a = (-140 + i * 56) * Math.PI / 180;
+    x.fillText(labels[i], 128 + Math.sin(a) * 86, 134 - Math.cos(a) * 86);
+  }
+  return tex(c, true, false);
+}
+function dbFaceTex() {
+  const c = canvas(512, 224), x = c.getContext('2d');
+  x.fillStyle = '#e2e8f0'; x.fillRect(0, 0, 512, 224);
+  x.fillStyle = '#1e293b'; x.fillRect(14, 14, 484, 34);
+  x.fillStyle = '#fff'; x.font = 'bold 18px system-ui,sans-serif'; x.textAlign = 'center';
+  x.fillText('DB 12-HALA  •  MS IEC 60364', 256, 37);
+  const items = [
+    ['MAIN 63A', '#b91c1c', 48], ['100mA', '#0f172a', 120], ['6A LMP', '#1d4ed8', 184],
+    ['6A KPS', '#1d4ed8', 238], ['30mA', '#0369a1', 302], ['20A', '#1d4ed8', 366], ['20A', '#1d4ed8', 416], ['32A', '#1d4ed8', 466]
+  ];
+  for (const [lbl, col, cx] of items) {
+    x.fillStyle = '#fff'; x.fillRect(cx - 22, 62, 44, 92);
+    x.strokeStyle = '#64748b'; x.lineWidth = 2; x.strokeRect(cx - 22, 62, 44, 92);
+    x.fillStyle = col; x.fillRect(cx - 18, 66, 36, 20);
+    x.fillStyle = '#0f172a'; x.font = 'bold 11px system-ui,sans-serif'; x.fillText(lbl, cx, 118);
+  }
+  x.fillStyle = '#2563eb'; x.fillRect(72, 174, 110, 24);
+  x.fillStyle = '#0284c7'; x.fillRect(202, 174, 110, 24);
+  x.fillStyle = '#15803d'; x.fillRect(332, 174, 110, 24);
+  x.fillStyle = '#fff'; x.font = 'bold 14px system-ui,sans-serif';
+  x.fillText('N1', 127, 191); x.fillText('N2', 257, 191); x.fillText('BUMI G', 387, 191);
+  return tex(c, true, false);
+}
+
+const T_PVC = noiseTex(256, 2.0, (x, y) => { const n = fbm(x * 14, y * 14); return [242 - 12 * n, 245 - 12 * n, 249 - 10 * n, 0.34 + 0.08 * n]; });
+const T_EARTH = earthStripeTex();
+
+const std = o => new THREE.MeshStandardMaterial(o);
+const M = {
+  pvc: std({ map: T_PVC.map, roughnessMap: T_PVC.rough, roughness: 0.36, metalness: 0.02 }),
+  pvcCollar: std({ color: 0xcbd5e1, roughness: 0.42, metalness: 0.05 }),
+  dbShell: std({ color: 0xe2e8f0, roughness: 0.44, metalness: 0.25 }),
+  darkBox: std({ color: 0x1e293b, roughness: 0.50, metalness: 0.15 }),
+  brass: std({ color: 0xd4af37, metalness: 0.9, roughness: 0.25 }),
+  blade: std({ color: 0xf8fafc, roughness: 0.28, metalness: 0.15 }),
+  wireLive: std({ color: 0x7c4322, roughness: 0.35 }),      // MS IEC 60364 Brown
+  wireNeutral: std({ color: 0x1d5fb4, roughness: 0.35 }),   // MS IEC 60364 Blue
+  wireEarth: std({ map: T_EARTH, roughness: 0.40 }),        // Green / Yellow
+  lampTube: std({ color: 0xf8fafc, emissive: 0xffe8a3, emissiveIntensity: 0.0, roughness: 0.18 }),
+  rocker: std({ color: 0xf1f5f9, roughness: 0.32 }),
+  testerYellow: std({ color: 0xf59e0b, roughness: 0.45 }),
+};
+
+/* =====================================================================================
+   2. INTERACTION, X-RAY CONDUIT & FLOW ENGINE
+   ===================================================================================== */
+const CONTENT = new THREE.Group();
+const CONDUIT_SHELLS = [];
+const PART_MAP = new Map();
+const FLOWS = [];
+
+function tagPart(obj, partId) {
+  obj.traverse(ch => {
+    ch.userData.partId = partId;
+    if (ch.isMesh) {
+      if (!PART_MAP.has(partId)) PART_MAP.set(partId, []);
+      PART_MAP.get(partId).push(ch);
+      if (!ch.userData.baseEmissive && ch.material && ch.material.emissive) {
+        ch.userData.baseEmissive = ch.material.emissive.clone();
+        ch.userData.baseEmissiveIntensity = ch.material.emissiveIntensity || 0;
+      }
+    }
+  });
+  return obj;
+}
+
+function markConduitXray(mesh) {
+  mesh.material = mesh.material.clone();
+  CONDUIT_SHELLS.push({
+    mesh,
+    mat: mesh.material,
+    opacity: mesh.material.opacity,
+    transparent: mesh.material.transparent,
+    depthWrite: mesh.material.depthWrite,
+  });
+  return mesh;
+}
+
+function tubePipe(pts, r, mat, parent, segs = 28) {
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.15);
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, segs, r, 10, false), mat);
+  m.castShadow = true; m.receiveShadow = true;
+  if (parent) parent.add(m);
+  return { mesh: m, curve };
+}
+
+class FlowPulse {
+  constructor(id, pts, colorHex, speed = 0.48, count = 5, radius = 0.0052) {
+    this.id = id;
+    this.curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.15);
+    this.speed = speed;
+    this.group = new THREE.Group();
+    this.group.visible = false;
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const geo = new THREE.SphereGeometry(radius, 10, 8);
+    this.beads = Array.from({ length: count }, (_, i) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.copy(this.curve.getPointAt(i / count));
+      this.group.add(m);
+      return { mesh: m, phase: i / count };
+    });
+    CONTENT.add(this.group);
+  }
+  update(t, active) {
+    this.group.visible = active;
+    if (!active) return;
+    for (const b of this.beads) b.mesh.position.copy(this.curve.getPointAt((b.phase + t * this.speed) % 1));
+  }
+}
+
+/* =====================================================================================
+   3. TAP-TO-INSPECT METADATA (BAHASA MELAYU + MS IEC 60364)
+   ===================================================================================== */
+const HOTSPOTS = {
+  db_box: {
+    name: 'Papan Agihan (DB 12-Hala)',
+    rating: 'Main Switch 63A • RCCB 100mA & 30mA • MCB 6A',
+    func: 'Pusat agihan bekalan satu fasa yang menempatkan peranti perlindungan arus bocor dan beban lampau.',
+    spec: 'Tip Pendawaian: Litar Lampu & Kipas menggunakan Bar Neutral N1 (RCCB 100mA) dan Bar Bumi G.'
+  },
+  mcb_6a: {
+    name: 'MCB 6A (Litar Lampu & Kipas)',
+    rating: '6A Jenis B/C • Kabel 1.5mm² Coklat',
+    func: 'Melindungi litar akhir lampu (MCB 6A #1) dan kipas siling (MCB 6A #2) daripada litar pintas serta beban lampau.',
+    spec: 'MS IEC 60364: Hanya pengalir Hidup (Coklat) disambung ke terminal output atas MCB 6A.'
+  },
+  conduit_box: {
+    name: 'Konduit PVC 20mm & Kotak 3-Hala',
+    rating: 'Paip PVC 20mm • Penyambung Jantan-Betina • Ofset 45°',
+    func: 'Melindungi kabel 1.5mm² daripada kerosakan mekanikal dan memudahkan penarikan kabel ke beban siling.',
+    spec: 'Task 5.0: Lentur 90° pada Aras Siling dan ofset 45° (21cm) sebelum masuk ke kotak suis.'
+  },
+  switch_1: {
+    name: 'Suis 1 Hala (Unit 1 — Lampu)',
+    rating: '10A 250V AC • Kotak 8.5cm',
+    func: 'Mengawal litar Lampu Batten 1 dengan memutuskan pengalir Hidup (Live) secara bersiri.',
+    spec: 'Kekutuban Wajib: Kabel Hidup dari MCB 6A #1 masuk terminal C (Common); kabel suiz keluar dari terminal L ke Lampu.'
+  },
+  switch_2: {
+    name: 'Suis 1 Hala (Unit 2 — Kipas)',
+    rating: '10A 250V AC • Kotak 8.5cm',
+    func: 'Menghidupkan atau memutuskan bekalan Hidup sebelum masuk ke Regulator Kipas Siling.',
+    spec: 'Tip Pendawaian: Terminal C dari MCB 6A #2; terminal L disambung terus ke input Regulator Kipas.'
+  },
+  regulator: {
+    name: 'Regulator Kipas Siling (Kelajuan 0–5)',
+    rating: 'Kotak 12.5cm • Kawalan 5 Tahap Kelajuan',
+    func: 'Mengawal voltan/rintangan ke motor Kipas Siling secara bersiri pada pengalir Hidup selepas Suis 2.',
+    spec: 'Keselamatan: Regulator mesti disambung pada talian Hidup (Coklat), bukan Neutral (Biru)!'
+  },
+  batten_lamp: {
+    name: 'Lampu Batten 1 (Litar 1)',
+    rating: '230V AC • Terminal L (Coklat), N (Biru), E (Hijau/Kuning)',
+    func: 'Menukar tenaga elektrik kepada cahaya apabila Suis 1 dihidupkan.',
+    spec: 'Tip Pendawaian: L menerima kabel suis dari Suis 1; N terus dari Bar N1; E dari Bar Bumi G.'
+  },
+  ceiling_fan: {
+    name: 'Kipas Siling (Litar 2)',
+    rating: '230V AC • Kawalan Suis 2 + Regulator',
+    func: 'Memutarkan bilah kipas mengikut tahap kelajuan (1–5) yang dipilih pada Regulator Kipas.',
+    spec: 'Tip Pendawaian: Pastikan cangkuk penggantung & kabel Bumi (Hijau/Kuning) terpasang kemas.'
+  }
+};
+
+/* =====================================================================================
+   4. BUILD PW2 3D HARDWARE OVER PAGE 3 LAYOUT DIAGRAM (ALL Y >= 0)
+   ===================================================================================== */
+let lampTubeMat, lampLight, fanRotor, rocker1, rocker2, regKnob;
+let dimGroup, testerGroup, testerLcdMat, probeRed, probeBlack;
+
+function makeBoxWithCollar(w, h, d, pos, partId) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, 0.002), M.pvc);
+  base.position.y = h / 2; base.castShadow = true; base.receiveShadow = true;
+  g.position.copy(pos);
+  g.add(base);
+  tagPart(g, partId);
+  return g;
+}
+
+function make3WayBox(pos) {
+  const g = new THREE.Group();
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.024, 20), M.pvc);
+  cup.position.y = 0.012; cup.castShadow = true;
+  const lid = markConduitXray(new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 0.005, 20), M.pvc));
+  lid.position.y = 0.026;
+  // Male-female collars
+  for (const [dx, dz, ry] of [[0, -0.029, 0], [0, 0.029, 0], [0.029, 0, Math.PI / 2], [-0.029, 0, Math.PI / 2]]) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.012, 12), M.pvcCollar);
+    col.rotation.x = Math.PI / 2;
+    if (ry) col.rotation.z = ry;
+    col.position.set(dx, 0.016, dz);
+    g.add(col);
+  }
+  g.position.copy(pos);
+  g.add(cup, lid);
+  tagPart(g, 'conduit_box');
+  return g;
+}
+
+function buildConduitWithWires(pts, wiresSpec, radius = 0.0105) {
+  // Outer 20mm white PVC pipe (X-Ray target)
+  const pipe = tubePipe(pts, radius, M.pvc, CONTENT, 32);
+  markConduitXray(pipe.mesh);
+  tagPart(pipe.mesh, 'conduit_box');
+
+  // Internal 1.5mm² MS IEC 60364 wires offset slightly inside pipe core
+  const offsets = [V3(-0.0032, 0.001, 0), V3(0, -0.0025, 0), V3(0.0032, 0.001, 0)];
+  wiresSpec.forEach((mat, idx) => {
+    const off = offsets[idx % offsets.length];
+    const wPts = pts.map(p => p.clone().add(off));
+    tubePipe(wPts, 0.0022, mat, CONTENT, 28);
+  });
+}
+
+{
+  // 1. DB 12-Way (centered on Page 3 DB footprint: x = 0.06, z = 0.04, Y >= 0)
+  const dbGrp = new THREE.Group();
+  const dbBody = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.048, 0.145, 2, 0.004), M.dbShell);
+  dbBody.position.set(0.06, 0.024, 0.04); dbBody.castShadow = true; dbBody.receiveShadow = true;
+  const dbFace = new THREE.Mesh(new THREE.PlaneGeometry(0.265, 0.125), new THREE.MeshBasicMaterial({ map: dbFaceTex() }));
+  dbFace.rotation.x = -Math.PI / 2; dbFace.position.set(0.06, 0.049, 0.04);
+  dbGrp.add(dbBody, dbFace);
+  tagPart(dbGrp, 'db_box');
+  CONTENT.add(dbGrp);
+
+  // Highlightable MCB 6A #1 & #2 blocks on top of DB
+  const mcbBlk = new THREE.Group();
+  for (const mx of [0.028, 0.058]) {
+    const m = new THREE.Mesh(new RoundedBoxGeometry(0.024, 0.012, 0.048, 2, 0.002), M.pvcCollar);
+    m.position.set(mx, 0.052, 0.032);
+    mcbBlk.add(m);
+  }
+  tagPart(mcbBlk, 'mcb_6a');
+  CONTENT.add(mcbBlk);
+
+  // 2. 3-Way Junction Boxes (Left Lamp & Right Fan)
+  const boxL = make3WayBox(V3(-0.125, 0, -0.115));
+  const boxR = make3WayBox(V3(0.255, 0, -0.115));
+  CONTENT.add(boxL, boxR);
+
+  // 3. 20mm White PVC Conduits + Internal 1.5mm² Brown / Blue / Green-Yellow Wires (Y >= 0.016)
+  // DB -> Left 3-Way Box (20cm + 15cm)
+  buildConduitWithWires(
+    [V3(0.028, 0.022, -0.03), V3(0.028, 0.022, -0.115), V3(-0.10, 0.022, -0.115)],
+    [M.wireLive, M.wireNeutral, M.wireEarth]
+  );
+  // DB -> Right 3-Way Box (20cm + 15cm)
+  buildConduitWithWires(
+    [V3(0.062, 0.022, -0.03), V3(0.062, 0.022, -0.115), V3(0.23, 0.022, -0.115)],
+    [M.wireLive, M.wireNeutral, M.wireEarth]
+  );
+  // Left 3-Way Box -> 90° Ceiling Bend -> Batten Lamp 1
+  buildConduitWithWires(
+    [V3(-0.125, 0.022, -0.14), V3(-0.125, 0.022, -0.215), V3(-0.125, 0.058, -0.235), V3(-0.125, 0.062, -0.295)],
+    [M.wireLive, M.wireNeutral, M.wireEarth]
+  );
+  // Right 3-Way Box -> 90° Ceiling Bend -> Ceiling Fan
+  buildConduitWithWires(
+    [V3(0.255, 0.022, -0.14), V3(0.255, 0.022, -0.215), V3(0.255, 0.058, -0.235), V3(0.255, 0.062, -0.295)],
+    [M.wireLive, M.wireNeutral, M.wireEarth]
+  );
+  // Left 3-Way Box -> 45° Offset (21cm) -> Switch 1 (Brown Live + Switch Return + Earth)
+  buildConduitWithWires(
+    [V3(-0.125, 0.022, -0.09), V3(-0.125, 0.022, 0.085), V3(-0.225, 0.022, 0.185), V3(-0.225, 0.022, 0.255)],
+    [M.wireLive, M.wireLive, M.wireEarth]
+  );
+  // Right 3-Way Box -> 45° Offset (21cm) -> Fan Regulator -> Switch 2
+  buildConduitWithWires(
+    [V3(0.255, 0.022, -0.09), V3(0.255, 0.022, 0.085), V3(0.34, 0.022, 0.175), V3(0.34, 0.022, 0.21)],
+    [M.wireLive, M.wireLive, M.wireEarth]
+  );
+
+  // 4. Batten Lamp 1 (Top-Left, x = -0.125, z = -0.30, Y >= 0)
+  const lampGrp = new THREE.Group();
+  const lampBase = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.024, 0.044, 2, 0.003), M.pvc);
+  lampBase.position.set(-0.125, 0.062, -0.305); lampBase.castShadow = true;
+  lampTubeMat = M.lampTube.clone();
+  const lampTube = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.135, 16), lampTubeMat);
+  lampTube.rotation.z = Math.PI / 2; lampTube.position.set(-0.125, 0.080, -0.305);
+  const lampSupport = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.05, 14), M.pvcCollar);
+  lampSupport.position.set(-0.125, 0.025, -0.305);
+  lampLight = new THREE.PointLight(0xffe08a, 0, 0.6);
+  lampLight.position.set(-0.125, 0.12, -0.305);
+  lampGrp.add(lampBase, lampTube, lampSupport, lampLight);
+  tagPart(lampGrp, 'batten_lamp');
+  CONTENT.add(lampGrp);
+
+  // 5. Ceiling Fan (Top-Right, x = +0.255, z = -0.30, Y >= 0)
+  const fanGrp = new THREE.Group();
+  const fanCanopy = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.026, 18), M.pvc);
+  fanCanopy.position.set(0.255, 0.013, -0.30);
+  const fanRod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.075, 12), M.pvcCollar);
+  fanRod.position.set(0.255, 0.055, -0.30);
+  fanRotor = new THREE.Group();
+  fanRotor.position.set(0.255, 0.095, -0.30);
+  const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.032, 0.022, 20), M.blade);
+  fanHub.castShadow = true;
+  fanRotor.add(fanHub);
+  for (let i = 0; i < 3; i++) {
+    const bPivot = new THREE.Group();
+    bPivot.rotation.y = (i * 2 * Math.PI) / 3;
+    const blade = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.004, 0.092, 2, 0.001), M.blade);
+    blade.position.set(0, 0, 0.068);
+    blade.rotation.z = 0.14; blade.castShadow = true;
+    bPivot.add(blade);
+    fanRotor.add(bPivot);
+  }
+  fanGrp.add(fanCanopy, fanRod, fanRotor);
+  tagPart(fanGrp, 'ceiling_fan');
+  CONTENT.add(fanGrp);
+
+  // 6. 1-Way Switch Unit 1 (Bottom-Left, x = -0.225, z = 0.285)
+  const sw1Grp = makeBoxWithCollar(0.085, 0.028, 0.085, V3(-0.225, 0, 0.285), 'switch_1');
+  rocker1 = new THREE.Mesh(new RoundedBoxGeometry(0.022, 0.012, 0.036, 2, 0.002), M.rocker);
+  rocker1.position.set(0, 0.030, 0); rocker1.rotation.x = 0.22;
+  sw1Grp.add(rocker1);
+  CONTENT.add(sw1Grp);
+
+  // 7. Fan Regulator (12.5cm box) + 1-Way Switch Unit 2 (8.5cm box)
+  const regGrp = makeBoxWithCollar(0.082, 0.030, 0.070, V3(0.34, 0, 0.232), 'regulator');
+  const regFace = new THREE.Mesh(new THREE.PlaneGeometry(0.068, 0.056), new THREE.MeshBasicMaterial({ map: regDialTex() }));
+  regFace.rotation.x = -Math.PI / 2; regFace.position.set(0, 0.0305, 0);
+  regKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.016, 16), M.darkBox);
+  regKnob.position.set(0, 0.038, 0);
+  const knobPtr = new THREE.Mesh(new RoundedBoxGeometry(0.004, 0.005, 0.014, 1, 0.001), M.testerYellow);
+  knobPtr.position.set(0, 0.008, -0.006);
+  regKnob.add(knobPtr);
+  regGrp.add(regFace, regKnob);
+  CONTENT.add(regGrp);
+
+  const sw2Grp = makeBoxWithCollar(0.085, 0.028, 0.068, V3(0.34, 0, 0.308), 'switch_2');
+  rocker2 = new THREE.Mesh(new RoundedBoxGeometry(0.022, 0.012, 0.032, 2, 0.002), M.rocker);
+  rocker2.position.set(0, 0.030, 0); rocker2.rotation.x = 0.22;
+  sw2Grp.add(rocker2);
+  CONTENT.add(sw2Grp);
+
+  // 8. Mod 1: Toggleable 3D Dimension Callouts (Task 5.0)
+  dimGroup = new THREE.Group();
+  const dimSpecs = [
+    ['90° Aras Siling', V3(-0.24, 0.095, -0.225), '#38bdf8'],
+    ['20cm', V3(-0.04, 0.070, -0.115), '#fbbf24'],
+    ['20cm', V3(0.16, 0.070, -0.115), '#fbbf24'],
+    ['15cm', V3(0.02, 0.075, -0.065), '#fbbf24'],
+    ['21cm (Ofset 45°)', V3(-0.20, 0.068, 0.135), '#34d399'],
+    ['21cm (Ofset 45°)', V3(0.32, 0.068, 0.135), '#34d399'],
+    ['8.5cm', V3(-0.225, 0.065, 0.32), '#cbd5e1'],
+    ['12.5cm', V3(0.41, 0.072, 0.232), '#cbd5e1'],
+  ];
+  for (const [txt, pos, col] of dimSpecs) {
+    const sp = makeBadgeSprite(txt, 'rgba(15,23,42,0.92)', col, txt.length > 8 ? 0.155 : 0.095);
+    sp.position.copy(pos);
+    dimGroup.add(sp);
+  }
+  CONTENT.add(dimGroup);
+
+  // 9. Mod 4: Multimeter / Insulation Tester (visible in Task 9.0 Ujian mode)
+  testerGroup = new THREE.Group();
+  const tBody = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.034, 0.175, 2, 0.005), M.testerYellow);
+  tBody.position.set(-0.36, 0.017, 0.04); tBody.castShadow = true;
+  const tFace = new THREE.Mesh(new RoundedBoxGeometry(0.092, 0.008, 0.155, 2, 0.003), M.darkBox);
+  tFace.position.set(-0.36, 0.034, 0.04);
+  const lcdCanvas = canvas(192, 96);
+  testerLcdMat = new THREE.MeshBasicMaterial({ map: tex(lcdCanvas, true, false) });
+  const tLcd = new THREE.Mesh(new THREE.PlaneGeometry(0.076, 0.042), testerLcdMat);
+  tLcd.rotation.x = -Math.PI / 2; tLcd.position.set(-0.36, 0.039, -0.002);
+  probeRed = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.001, 0.085, 8), std({ color: 0xdc2626 }));
+  probeRed.rotation.z = -Math.PI / 2; probeRed.position.set(-0.25, 0.055, 0.02);
+  probeBlack = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.001, 0.085, 8), M.darkBox);
+  probeBlack.rotation.z = -Math.PI / 2; probeBlack.position.set(-0.25, 0.055, 0.06);
+  testerGroup.add(tBody, tFace, tLcd, probeRed, probeBlack);
+  testerGroup.visible = false;
+  CONTENT.add(testerGroup);
+
+  // 10. Animated Current FlowPulses for Mod 2 (Litar 1 Lampu & Litar 2 Kipas)
+  FLOWS.push(new FlowPulse('c1_live', [
+    V3(0.028, 0.025, -0.03), V3(0.028, 0.025, -0.115), V3(-0.125, 0.025, -0.115),
+    V3(-0.125, 0.025, 0.085), V3(-0.225, 0.025, 0.185), V3(-0.225, 0.025, 0.275),
+    V3(-0.225, 0.025, 0.185), V3(-0.125, 0.025, 0.085), V3(-0.125, 0.025, -0.215), V3(-0.125, 0.064, -0.295)
+  ], 0xf59e0b, 0.25, 6));
+  FLOWS.push(new FlowPulse('c1_neutral', [
+    V3(-0.125, 0.060, -0.295), V3(-0.125, 0.020, -0.215), V3(-0.125, 0.020, -0.115), V3(0.028, 0.020, -0.115), V3(0.028, 0.020, -0.03)
+  ], 0x38bdf8, 0.35, 4));
+  FLOWS.push(new FlowPulse('c2_live', [
+    V3(0.062, 0.025, -0.03), V3(0.062, 0.025, -0.115), V3(0.255, 0.025, -0.115),
+    V3(0.255, 0.025, 0.085), V3(0.34, 0.025, 0.175), V3(0.34, 0.025, 0.30),
+    V3(0.34, 0.025, 0.232), V3(0.34, 0.025, 0.175), V3(0.255, 0.025, 0.085), V3(0.255, 0.025, -0.215), V3(0.255, 0.064, -0.295)
+  ], 0xf59e0b, 0.25, 6));
+  FLOWS.push(new FlowPulse('c2_neutral', [
+    V3(0.255, 0.060, -0.295), V3(0.255, 0.020, -0.215), V3(0.255, 0.020, -0.115), V3(0.062, 0.020, -0.115), V3(0.062, 0.020, -0.03)
+  ], 0x38bdf8, 0.35, 4));
+}
+
+function drawTesterLcd(line1, line2) {
+  const c = testerLcdMat.map.image, x = c.getContext('2d');
+  x.fillStyle = '#9db897'; x.fillRect(0, 0, 192, 96);
+  x.fillStyle = '#0f1f14'; x.font = 'bold 30px monospace'; x.textAlign = 'center';
+  x.fillText(line1, 96, 44);
+  x.font = 'bold 16px system-ui,sans-serif';
+  x.fillText(line2, 96, 76);
+  testerLcdMat.map.needsUpdate = true;
+}
+
+/* =====================================================================================
+   5. 3D POINTER, LIGHTING & APP STATE
+   ===================================================================================== */
+const pointerRig = new THREE.Group();
+{
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.044, 14), std({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.95 }));
+  cone.rotation.x = Math.PI; cone.position.y = 0.030;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.022, 0.029, 20), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.004;
+  pointerRig.add(cone, ring);
+  pointerRig.visible = false;
+  CONTENT.add(pointerRig);
+}
+
+const sceneRoot = new THREE.Group();
+sceneRoot.add(CONTENT);
+
+function setupLighting(scene, renderer, isPreview) {
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.65;
+  pmrem.dispose();
+
+  scene.add(new THREE.HemisphereLight(0xeef6ff, 0x3b4252, 0.78));
+  const key = new THREE.DirectionalLight(0xfff6e8, 1.85);
+  key.position.set(1.2, 2.2, 1.4);
+  if (isPreview) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    Object.assign(key.shadow.camera, { left: -0.9, right: 0.9, top: 0.9, bottom: -0.9, near: 0.2, far: 6 });
+    key.shadow.bias = -0.0005;
+  }
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0x93c5fd, 0.7);
+  rim.position.set(-1.3, 1.0, -1.2);
+  scene.add(rim);
+}
+
+const state = {
+  mode: 'layout',      // 'layout' | 'wiring' | 'live' | 'test'
+  showDims: true,
+  xray: false,
+  xrayMix: 0,
+  circuitStep: 0,      // 0 = Litar 1 Lampu, 1 = Litar 2 Kipas
+  sw1On: false,
+  sw2On: false,
+  fanSpeed: 0,         // 0..5
+  testType: 'cont',    // 'cont' | 'pol' | 'ins'
+  inspectId: null,
+};
+
+const WIRING_STEPS = [
+  {
+    title: 'Litar 1: MCB 6A #1 -> Suis 1 (C -> L) -> Lampu Batten 1',
+    desc: 'Wayar Coklat (Live) dari MCB 6A #1 ke terminal C Suis 1 Hala, keluar terminal L ke Lampu Batten. Wayar Biru (Neutral) terus dari Bar N1 & Hijau/Kuning ke Bumi.',
+    pointer: V3(-0.125, 0.08, -0.115),
+    flows: ['c1_live', 'c1_neutral'],
+  },
+  {
+    title: 'Litar 2: MCB 6A #2 -> Suis 2 -> Regulator -> Kipas Siling',
+    desc: 'Wayar Coklat (Live) dari MCB 6A #2 melalui Suis 1 Hala Unit 2 & Regulator Kipas ke motor Kipas Siling. Wayar Biru (Neutral) terus dari Bar N1 & Hijau/Kuning ke Bumi.',
+    pointer: V3(0.255, 0.08, -0.115),
+    flows: ['c2_live', 'c2_neutral'],
+  }
+];
+
+const TESTS_INFO = {
+  cont: {
+    lcd1: '0.24 \u03A9', lcd2: 'KETERUSAN OK',
+    html: '<strong>Ujian Keterusan (Continuity):</strong> Kriteria lulus <code>&lt; 1 \u03A9</code>.<br>Litar 1 &amp; 2 (L&amp;N dipintas di beban): <strong>0.24 \u03A9 (LULUS)</strong> | L&amp;E: <strong>0.31 \u03A9 (LULUS)</strong>.'
+  },
+  pol: {
+    lcd1: '0.18 \u03A9', lcd2: 'KUTUB LIVE OK',
+    html: '<strong>Ujian Kekutuban (Polarity):</strong> Kriteria <code>&lt; 1 \u03A9</code>.<br>Mengesahkan Suis 1, Suis 2 &amp; Regulator memutuskan pengalir <strong>Hidup (Coklat)</strong>, bukan Neutral! (<strong>0.18 \u03A9 LULUS</strong>).'
+  },
+  ins: {
+    lcd1: '>200 M\u03A9', lcd2: 'PENEBATAN OK',
+    html: '<strong>Ujian Penebatan (500V DC):</strong> Kriteria <code>&gt; 1 M\u03A9</code>.<br>L-N: <strong>&gt;200 M\u03A9 (LULUS)</strong> | L-E: <strong>&gt;200 M\u03A9 (LULUS)</strong> | N-E: <strong>&gt;200 M\u03A9 (LULUS)</strong>.'
+  }
+};
+
+const $ = id => document.getElementById(id);
+function refreshUI() {
+  $('btn-m-layout').classList.toggle('active', state.mode === 'layout');
+  $('btn-m-wiring').classList.toggle('active', state.mode === 'wiring');
+  $('btn-m-live').classList.toggle('active', state.mode === 'live');
+  $('btn-m-test').classList.toggle('active', state.mode === 'test');
+  $('btn-xray').classList.toggle('active', state.xray);
+  $('btn-dims-top').classList.toggle('active', state.showDims);
+
+  $('panel-layout').classList.toggle('open', state.mode === 'layout');
+  $('panel-wiring').classList.toggle('open', state.mode === 'wiring');
+  $('panel-live').classList.toggle('open', state.mode === 'live');
+  $('panel-test').classList.toggle('open', state.mode === 'test');
+
+  $('btn-toggle-dims').classList.toggle('active', state.showDims);
+  const ws = WIRING_STEPS[state.circuitStep];
+  $('wire-title').textContent = ws.title;
+  $('wire-desc').textContent = ws.desc;
+  $('btn-cir-1').classList.toggle('active', state.circuitStep === 0);
+  $('btn-cir-2').classList.toggle('active', state.circuitStep === 1);
+
+  $('btn-sw1').textContent = `Suis 1 (Lampu): ${state.sw1On ? 'ON' : 'OFF'}`;
+  $('btn-sw1').classList.toggle('on', state.sw1On);
+  $('btn-sw2').textContent = `Suis 2 (Kipas): ${state.sw2On ? 'ON' : 'OFF'}`;
+  $('btn-sw2').classList.toggle('on', state.sw2On);
+  document.querySelectorAll('.spd-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.spd) === state.fanSpeed));
+
+  $('btn-t-cont').classList.toggle('active', state.testType === 'cont');
+  $('btn-t-pol').classList.toggle('active', state.testType === 'pol');
+  $('btn-t-ins').classList.toggle('active', state.testType === 'ins');
+  const ti = TESTS_INFO[state.testType];
+  $('test-result').innerHTML = ti.html;
+  drawTesterLcd(ti.lcd1, ti.lcd2);
+
+  if (state.inspectId && HOTSPOTS[state.inspectId]) {
+    const h = HOTSPOTS[state.inspectId];
+    $('info-card').classList.add('open');
+    $('info-name').textContent = h.name;
+    $('info-rating').textContent = h.rating;
+    $('info-func').textContent = h.func;
+    $('info-spec').textContent = h.spec;
+  } else {
+    $('info-card').classList.remove('open');
+  }
+}
+
+$('btn-m-layout').onclick = () => { state.mode = 'layout'; state.showDims = true; refreshUI(); };
+$('btn-m-wiring').onclick = () => { state.mode = 'wiring'; state.xray = true; state.showDims = false; refreshUI(); };
+$('btn-m-live').onclick = () => { state.mode = 'live'; state.showDims = false; refreshUI(); };
+$('btn-m-test').onclick = () => { state.mode = 'test'; state.showDims = false; refreshUI(); };
+$('btn-xray').onclick = () => { state.xray = !state.xray; refreshUI(); };
+$('btn-dims-top').onclick = () => { state.showDims = !state.showDims; refreshUI(); };
+$('btn-toggle-dims').onclick = () => { state.showDims = !state.showDims; refreshUI(); };
+$('btn-cir-1').onclick = () => { state.circuitStep = 0; refreshUI(); };
+$('btn-cir-2').onclick = () => { state.circuitStep = 1; refreshUI(); };
+$('btn-sw1').onclick = () => { state.sw1On = !state.sw1On; refreshUI(); };
+$('btn-sw2').onclick = () => { state.sw2On = !state.sw2On; if (state.sw2On && state.fanSpeed === 0) state.fanSpeed = 3; refreshUI(); };
+document.querySelectorAll('.spd-btn').forEach(b => b.onclick = () => {
+  state.fanSpeed = Number(b.dataset.spd);
+  if (state.fanSpeed > 0) state.sw2On = true;
+  refreshUI();
+});
+$('btn-t-cont').onclick = () => { state.testType = 'cont'; refreshUI(); };
+$('btn-t-pol').onclick = () => { state.testType = 'pol'; refreshUI(); };
+$('btn-t-ins').onclick = () => { state.testType = 'ins'; refreshUI(); };
+$('info-close').onclick = () => { state.inspectId = null; refreshUI(); };
+$('btn-reset').onclick = () => {
+  state.mode = 'layout'; state.showDims = true; state.xray = false;
+  state.sw1On = false; state.sw2On = false; state.fanSpeed = 0; state.inspectId = null;
+  refreshUI();
+};
+
+/* =====================================================================================
+   6. SIMULATION TICK & RAYCASTING
+   ===================================================================================== */
+function tickScene(t, dt) {
+  // Mod X-Ray Konduit transition
+  state.xrayMix += ((state.xray ? 1 : 0) - state.xrayMix) * Math.min(1, dt * 8);
+  const xrayOn = state.xrayMix > 0.1;
+  for (const s of CONDUIT_SHELLS) {
+    const nextTrans = xrayOn ? true : s.transparent;
+    if (s.mat.transparent !== nextTrans) { s.mat.transparent = nextTrans; s.mat.needsUpdate = true; }
+    if (xrayOn) {
+      s.mat.opacity = lerp(s.opacity, 0.22, state.xrayMix);
+      s.mat.depthWrite = false;
+      s.mesh.renderOrder = 10;
+    } else {
+      s.mat.opacity = s.opacity;
+      s.mat.depthWrite = s.depthWrite;
+      s.mesh.renderOrder = 0;
+    }
+  }
+
+  // Dimension Callouts visibility
+  dimGroup.visible = state.showDims;
+
+  // Live Operation: Batten Lamp + Ceiling Fan Speed 0-5 + Switches + Regulator Knob
+  rocker1.rotation.x = state.sw1On ? -0.22 : 0.22;
+  rocker2.rotation.x = state.sw2On ? -0.22 : 0.22;
+  lampTubeMat.emissiveIntensity = state.sw1On ? 1.8 : 0.0;
+  lampLight.intensity = state.sw1On ? 1.6 : 0.0;
+  regKnob.rotation.y = -((-140 + state.fanSpeed * 56) * Math.PI / 180);
+  if (state.sw2On && state.fanSpeed > 0) {
+    fanRotor.rotation.y += dt * (2.2 + state.fanSpeed * 2.5);
+  }
+
+  // Mod 2 Flow Pulses + 3D Pointer
+  const isWire = state.mode === 'wiring';
+  const activeFlows = new Set(isWire ? WIRING_STEPS[state.circuitStep].flows : []);
+  for (const fl of FLOWS) fl.update(t, activeFlows.has(fl.id));
+
+  if (isWire) {
+    pointerRig.visible = true;
+    pointerRig.position.copy(WIRING_STEPS[state.circuitStep].pointer);
+    pointerRig.position.y += 0.012 * Math.sin(t * 4);
+    pointerRig.rotation.y = t * 1.4;
+  } else {
+    pointerRig.visible = false;
+  }
+
+  // Mod 4 Tester + Probes
+  testerGroup.visible = state.mode === 'test';
+  if (testerGroup.visible) {
+    probeRed.position.y = 0.052 + 0.008 * Math.sin(t * 3.5);
+    probeBlack.position.y = 0.052 + 0.008 * Math.cos(t * 3.5);
+  }
+
+  // Tap-to-Inspect highlight
+  const pulse = 0.22 + 0.2 * Math.sin(t * 5);
+  for (const [partId, meshes] of PART_MAP.entries()) {
+    const hi = state.inspectId === partId;
+    for (const m of meshes) {
+      if (m.material && m.material.emissive && m.userData.baseEmissive && m !== lampTubeMat.parent) {
+        if (m.material === lampTubeMat) continue;
+        if (hi) { m.material.emissive.setHex(0x0ea5e9); m.material.emissiveIntensity = pulse; }
+        else { m.material.emissive.copy(m.userData.baseEmissive); m.material.emissiveIntensity = m.userData.baseEmissiveIntensity; }
+      }
+    }
+  }
+}
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function attachTapRaycast(domEl, getCamera) {
+  let dx = 0, dy = 0;
+  domEl.addEventListener('pointerdown', e => { dx = e.clientX; dy = e.clientY; });
+  domEl.addEventListener('pointerup', e => {
+    if (Math.hypot(e.clientX - dx, e.clientY - dy) > 10) return;
+    const rect = domEl.getBoundingClientRect();
+    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndc, getCamera());
+    const hits = raycaster.intersectObjects(CONTENT.children, true);
+    for (const h of hits) {
+      if (!h.object.visible) continue;
+      if (h.object.userData.partId && HOTSPOTS[h.object.userData.partId]) {
+        state.inspectId = h.object.userData.partId;
+        refreshUI();
+        return;
+      }
+    }
+  });
+}
+
+/* =====================================================================================
+   7. PREVIEW / HEADLESS VERIFICATION vs. LIVE MINDAR RUNTIME
+   ===================================================================================== */
+async function startPreviewMode() {
+  $('splash').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  $('status-dot').classList.add('ok');
+
+  const container = $('ar-container');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(container.clientWidth || 450, container.clientHeight || 800);
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0f1623);
+  setupLighting(scene, renderer, true);
+
+  const camera = new THREE.PerspectiveCamera(42, (container.clientWidth || 450) / (container.clientHeight || 800), 0.02, 20);
+  camera.position.set(0.58, 0.78, 0.92);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.target.set(0.05, 0.04, 0.0);
+  controls.update();
+
+  const markerPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.0, 0.728),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 })
+  );
+  markerPlane.rotation.x = -Math.PI / 2;
+  markerPlane.position.y = -0.0005;
+  markerPlane.receiveShadow = true;
+  scene.add(markerPlane);
+  scene.add(new THREE.GridHelper(1.6, 16, 0x334155, 0x1e293b));
+
+  new THREE.TextureLoader().load('./target_preview.png', t => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    const aspect = t.image.height / t.image.width;
+    markerPlane.geometry.dispose();
+    markerPlane.geometry = new THREE.PlaneGeometry(1.0, aspect);
+    markerPlane.material.map = t;
+    markerPlane.material.needsUpdate = true;
+  });
+
+  scene.add(sceneRoot);
+  attachTapRaycast(renderer.domElement, () => camera);
+
+  window.addEventListener('resize', () => {
+    const w = container.clientWidth, h = container.clientHeight;
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  });
+
+  let simTime = 0, last = performance.now();
+  const renderFrame = (dt = 0.016, fixedT = null) => {
+    simTime = fixedT !== null ? fixedT : simTime + dt;
+    tickScene(simTime, dt);
+    controls.update();
+    renderer.render(scene, camera);
+  };
+
+  if (!HEADLESS) {
+    renderer.setAnimationLoop(() => {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      renderFrame(dt);
+    });
+  } else {
+    renderFrame(0.016, 0.5);
+  }
+
+  window.__arAudit = () => {
+    sceneRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    let meshes = 0;
+    CONTENT.traverse(o => {
+      if (o.isMesh) {
+        meshes++;
+        box.expandByObject(o);
+      }
+    });
+    return {
+      minY: Number(box.min.y.toFixed(5)),
+      maxY: Number(box.max.y.toFixed(5)),
+      minX: Number(box.min.x.toFixed(5)),
+      maxX: Number(box.max.x.toFixed(5)),
+      minZ: Number(box.min.z.toFixed(5)),
+      maxZ: Number(box.max.z.toFixed(5)),
+      yAboveMarker: box.min.y >= -0.002,
+      meshCount: meshes,
+      triangles: renderer.info.render.triangles,
+      stepCount: WIRING_STEPS.length,
+      hotspotCount: Object.keys(HOTSPOTS).length,
+    };
+  };
+
+  window.__setPreviewState = opts => {
+    if (opts.mode) state.mode = opts.mode;
+    if (typeof opts.explode === 'boolean') { state.xray = opts.explode; state.xrayMix = opts.explode ? 1 : 0; }
+    if (typeof opts.xray === 'boolean') { state.xray = opts.xray; state.xrayMix = opts.xray ? 1 : 0; }
+    if (typeof opts.step === 'number') { state.mode = opts.step >= 0 ? 'wiring' : (opts.mode || 'layout'); state.circuitStep = Math.max(0, Math.min(1, opts.step)); }
+    if (typeof opts.fault === 'boolean' && opts.fault) { state.mode = 'test'; state.testType = 'pol'; }
+    state.showDims = typeof opts.dims === 'boolean' ? opts.dims : (state.mode === 'layout');
+    if (typeof opts.sw1 === 'boolean') state.sw1On = opts.sw1;
+    if (typeof opts.sw2 === 'boolean') state.sw2On = opts.sw2;
+    if (typeof opts.speed === 'number') state.fanSpeed = opts.speed;
+    if (opts.inspectId !== undefined) state.inspectId = opts.inspectId;
+    refreshUI();
+    if (opts.cam) camera.position.set(...opts.cam);
+    if (opts.target) controls.target.set(...opts.target);
+    renderFrame(0.35, opts.t ?? 1.25);
+  };
+
+  window.__arReady = true;
+}
+
+async function startARMode() {
+  $('splash').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+
+  const mindarThree = new MindARThree({
+    container: $('ar-container'),
+    imageTargetSrc: './target.mind',
+    uiScanning: 'yes',
+    uiLoading: 'yes',
+  });
+  const { renderer, scene, camera } = mindarThree;
+  setupLighting(scene, renderer, false);
+
+  const markerMount = new THREE.Group();
+  markerMount.rotation.x = Math.PI / 2;
+  markerMount.add(sceneRoot);
+
+  const anchor = mindarThree.addAnchor(0);
+  anchor.group.add(markerMount);
+  anchor.onTargetFound = () => { $('status-dot').classList.add('ok'); };
+  anchor.onTargetLost = () => { $('status-dot').classList.remove('ok'); };
+
+  attachTapRaycast($('ar-container'), () => camera);
+
+  await mindarThree.start();
+  let last = performance.now(), t = 0;
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+    tickScene(t, dt);
+    renderer.render(scene, camera);
+  });
+}
+
+refreshUI();
+$('btn-start-ar').onclick = () => startARMode().catch(err => alert('Ralat Kamera/MindAR: ' + err.message + '\nTip: Telefon perlukan HTTPS (guna serve.py).'));
+$('btn-start-preview').onclick = () => startPreviewMode();
+
+if (PREVIEW_MODE || HEADLESS) {
+  startPreviewMode();
+}
+</script>
+</body>
+</html>
