@@ -1,0 +1,13 @@
+{
+  "minY": 0,
+  "maxY": 0.082,
+  "minX": -0.439,
+  "maxX": 0.412,
+  "minZ": -0.319,
+  "maxZ": 0.2625,
+  "yAboveMarker": true,
+  "meshCount": 223,
+  "triangles": 26494,
+  "stepCount": 4,
+  "hotspotCount": 8
+}
